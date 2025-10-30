@@ -1,55 +1,49 @@
-Quickstart Guide
-Get up and running with the Reap Automation API in minutes
+# Quickstart Guide
 
-​
-Overview
+Get up and running with the Reap Automation API in minutes.
+
+## Overview
+
 This quickstart guide will walk you through creating your first video project using the Reap Automation API. We’ll cover the basic workflow from uploading a video to generating clips.
-​
-Prerequisites
+
+## Prerequisites
+
 Before you begin, make sure you have:
-A Reap account with an active subscription
-An API key (see Authentication)
-A video file to process (MP4 or MOV format)
-​
-Basic Workflow
+
+- A Reap account with an active subscription
+- An API key (see `Authentication`)
+- A video file to process (MP4 or MOV format)
+
+## Basic Workflow
+
 The typical automation workflow follows these steps:
-1
-Get Upload URL
 
-Request a secure upload URL for your video file
-2
-Upload Video
+1. **Get Upload URL**: Request a secure upload URL for your video file.
+2. **Upload Video**: Upload your video file to the provided URL.
+3. **Create Project**: Create a video processing project (clips, reframe, or dubbing).
+4. **Monitor Progress**: Check the project status until processing is complete.
+5. **Retrieve Results**: Get your processed clips and their URLs.
 
-Upload your video file to the provided URL
-3
-Create Project
+## Step-by-Step Example
 
-Create a video processing project (clips, reframe, or dubbing)
-4
-Monitor Progress
-
-Check the project status until processing is complete
-5
-Retrieve Results
-
-Get your processed clips and their URLs
-​
-Step-by-Step Example
 Let’s create a clipping project that generates short clips from a long video.
-​
-1. Get Upload URL
+
+### 1. Get Upload URL
+
 First, request a secure upload URL for your video:
 
-Copy
+```bash
 curl -X POST "https://public.reap.video/api/v1/automation/get-upload-url" \
   -H "Authorization: Bearer YOUR_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
     "filename": "my-video.mp4"
   }'
-Response:
+```
 
-Copy
+**Response:**
+
+```json
 {
   "uploadUrl": "https://upload.reap.video/...",
   "id": "65f1a2b3c4d5e6f7a8b9c0d1",
@@ -57,19 +51,23 @@ Copy
   "fileType": "video",
   "status": "upload"
 }
-​
-2. Upload Your Video
-Upload your video file to the provided uploadUrl using a PUT request:
+```
 
-Copy
+### 2. Upload Your Video
+
+Upload your video file to the provided `uploadUrl` using a `PUT` request:
+
+```bash
 curl -X PUT "UPLOAD_URL_FROM_STEP_1" \
   -H "Content-Type: video/mp4" \
   --data-binary @/path/to/your/video.mp4
-​
-3. Create a Clipping Project
+```
+
+### 3. Create a Clipping Project
+
 Now create a clipping project using the upload ID:
 
-Copy
+```bash
 curl -X POST "https://public.reap.video/api/v1/automation/create-clips" \
   -H "Authorization: Bearer YOUR_API_KEY" \
   -H "Content-Type: application/json" \
@@ -84,9 +82,11 @@ curl -X POST "https://public.reap.video/api/v1/automation/create-clips" \
     "enableHighlights": true,
     "language": "en"
   }'
-Response:
+```
 
-Copy
+**Response:**
+
+```json
 {
   "id": "65f1a2b3c4d5e6f7a8b9c0d2",
   "title": "my-video.mp4",
@@ -95,32 +95,40 @@ Copy
   "billedDuration": 300.5,
   "createdAt": 1710345600
 }
-​
-4. Monitor Project Status
+```
+
+### 4. Monitor Project Status
+
 Check the project status periodically:
 
-Copy
+```bash
 curl -X GET "https://public.reap.video/api/v1/automation/get-project-status?projectId=65f1a2b3c4d5e6f7a8b9c0d2" \
   -H "Authorization: Bearer YOUR_API_KEY"
-Response:
+```
 
-Copy
+**Response:**
+
+```json
 {
   "projectId": "65f1a2b3c4d5e6f7a8b9c0d2",
   "projectType": "clipping",
   "source": "user_upload",
   "status": "completed"
 }
-​
-5. Get Your Clips
+```
+
+### 5. Get Your Clips
+
 Once processing is complete, retrieve the generated clips:
 
-Copy
+```bash
 curl -X GET "https://public.reap.video/api/v1/automation/get-project-clips?projectId=65f1a2b3c4d5e6f7a8b9c0d2" \
   -H "Authorization: Bearer YOUR_API_KEY"
-Response:
+```
 
-Copy
+**Response:**
+
+```json
 {
   "clips": [
     {
@@ -134,23 +142,22 @@ Copy
   ],
   "totalClips": 5
 }
-​
-Next Steps
-Explore Reframing
-Learn how to automatically reframe videos for different aspect ratios
-Add Voice Dubbing
-Discover AI-powered voice dubbing in multiple languages
-Manage Presets
-Use custom caption styles for consistent branding
-API Reference
-Explore all available endpoints and parameters
-​
-Common Patterns
-​
-Batch Processing
+```
+
+## Next Steps
+
+- **Explore Reframing**: Learn how to automatically reframe videos for different aspect ratios.
+- **Add Voice Dubbing**: Discover AI-powered voice dubbing in multiple languages.
+- **Manage Presets**: Use custom caption styles for consistent branding.
+- **API Reference**: Explore all available endpoints and parameters.
+
+## Common Patterns
+
+### Batch Processing
+
 Process multiple videos by creating separate upload URLs and projects for each file:
 
-Copy
+```javascript
 const files = ['video1.mp4', 'video2.mp4', 'video3.mp4'];
 
 for (const file of files) {
@@ -160,30 +167,34 @@ for (const file of files) {
     headers: { 'Authorization': 'Bearer YOUR_API_KEY' },
     body: JSON.stringify({ filename: file })
   });
-  
+
   // Upload and create project...
 }
-​
-Webhook Integration
+```
+
+### Webhook Integration
+
 Set up webhooks to get notified when projects complete instead of polling the status endpoint.
-​
-Error Handling
+
+### Error Handling
+
 Always implement proper error handling for API requests:
 
-Copy
+```javascript
 try {
   const response = await fetch('/automation/create-clips', {
     method: 'POST',
     headers: { 'Authorization': 'Bearer YOUR_API_KEY' },
     body: JSON.stringify(projectData)
   });
-  
+
   if (!response.ok) {
     throw new Error(`API error: ${response.status}`);
   }
-  
+
   const project = await response.json();
   console.log('Project created:', project.id);
 } catch (error) {
   console.error('Failed to create project:', error.message);
 }
+```

@@ -1,36 +1,27 @@
-Get All Projects
-Retrieve all automation projects in your studio
+# Get All Projects
 
+Retrieve all automation projects in your studio.
 
-Authorization
-Authorization
+## Authorization
 
-string<bearer>
-required
-Bearer authentication header of the form Bearer <token>, where <token> is your auth token.
+| Header        | Type          | Required | Description                                                                 |
+|---------------|---------------|----------|-----------------------------------------------------------------------------|
+| Authorization | string<bearer> | required | Bearer authentication header of the form `Bearer <token>`, where `<token>` is your auth token. |
 
-Bearer
-enter bearer token
+**Bearer**: enter bearer token.
 
-Query
-page
+## Query Parameters
 
-integer
-Page number for pagination
+| Name     | Type    | Description                                               | Default |
+|----------|---------|-----------------------------------------------------------|---------|
+| page     | integer | Page number for pagination                                | 1       |
+| pageSize | integer | Number of projects to return per page (maximum 100)       | 100     |
 
-1
-pageSize
+## Example Request
 
-integer
-Number of projects to return per page (maximum 100)
-
-100
-Get All Projects
-
-
-Copy
+```javascript
 const url = 'https://public.reap.video/api/v1/automation/get-all-projects?page=1&pageSize=100';
-const options = {method: 'GET', headers: {Authorization: 'Bearer <token>'}, body: undefined};
+const options = { method: 'GET', headers: { Authorization: 'Bearer <token>' }, body: undefined };
 
 try {
   const response = await fetch(url, options);
@@ -39,10 +30,11 @@ try {
 } catch (error) {
   console.error(error);
 }
+```
 
-200
+## Example Response
 
-Copy
+```json
 {
   "projects": [
     {
@@ -85,3 +77,4 @@ Copy
   "totalPages": 123,
   "totalProjects": 123
 }
+```

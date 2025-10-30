@@ -1,72 +1,36 @@
-Create Reframe
-Automatically reframe videos for different aspect ratios
+# Create Reframe
 
+Automatically reframe videos for different aspect ratios.
 
-Authorization
-Authorization
+## Authorization
 
-string<bearer>
-required
-Bearer authentication header of the form Bearer <token>, where <token> is your auth token.
+| Header        | Type          | Required | Description                                                                 |
+|---------------|---------------|----------|-----------------------------------------------------------------------------|
+| Authorization | string<bearer> | required | Bearer authentication header of the form `Bearer <token>`, where `<token>` is your auth token. |
 
-Bearer
-enter bearer token
+**Bearer**: enter bearer token.
 
-Body
-uploadId
+## Request Body
 
-string
-required
-Upload ID from a previously uploaded file
+| Field            | Type    | Required | Default   | Description                                                                  |
+|------------------|---------|----------|-----------|------------------------------------------------------------------------------|
+| uploadId         | string  | required | —         | Upload ID from a previously uploaded file. Enter uploadId.                   |
+| genre            | string  | optional | talking   | Video genre for better AI analysis.                                          |
+| orientation      | string  | optional | portrait  | Target orientation.                                                          |
+| disableAutoSplit | boolean | optional | —         | Whether to disable automatic splitting into segments. Select disableAutoSplit. |
+| reframeClips     | string  | optional | false     | reframeClips.                                                                |
+| exportOrientation| string  | optional | landscape | exportOrientation.                                                           |
+| exportResolution | string  | optional | 720       | exportResolution.                                                            |
+| enableEmojies    | string  | optional | false     | enableEmojies.                                                               |
+| enableHighlights | string  | optional | false     | enableHighlights.                                                            |
 
-enter uploadId
-genre
+## Example Request
 
-string
-Video genre for better AI analysis
-
-talking
-orientation
-
-string
-Target orientation
-
-portrait
-disableAutoSplit
-
-boolean
-Whether to disable automatic splitting into segments
-
-
-select disableAutoSplit
-reframeClips
-
-string
-false
-exportOrientation
-
-string
-landscape
-exportResolution
-
-string
-720
-enableEmojies
-
-string
-false
-enableHighlights
-
-string
-false
-Create Reframe
-
-
-Copy
+```javascript
 const url = 'https://public.reap.video/api/v1/automation/create-reframe?page=1&pageSize=100';
 const options = {
   method: 'POST',
-  headers: {Authorization: 'Bearer <token>', 'Content-Type': 'application/json'},
+  headers: { Authorization: 'Bearer <token>', 'Content-Type': 'application/json' },
   body: '{"uploadId":"<string>","genre":"talking","orientation":"portrait","disableAutoSplit":"false","reframeClips":"false","exportOrientation":"landscape","exportResolution":"720","enableEmojies":"false","enableHighlights":"false"}'
 };
 
@@ -77,10 +41,11 @@ try {
 } catch (error) {
   console.error(error);
 }
+```
 
-200
+## Example Response
 
-Copy
+```json
 {
   "id": "<string>",
   "title": "<string>",
@@ -116,3 +81,4 @@ Copy
   "createdAt": 123,
   "updatedAt": 123
 }
+```

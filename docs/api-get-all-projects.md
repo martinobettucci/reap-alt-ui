@@ -1,98 +1,51 @@
-Get All Projects
-Retrieve all automation projects in your studio
+# Get All Projects
 
-GET
-/
-api
-/
-v1
-/
-automation
-/
-get-all-projects
+Retrieve all automation projects in your studio.
 
-Try it
-​
-Overview
+**Method:** `GET /api/v1/automation/get-all-projects`
+
+## Try It
+
+Try it.
+
+## Overview
+
 Get a paginated list of all video projects created through the automation API. Monitor project status and access project details.
-​
-Rate Limiting
+
+## Rate Limiting
+
 This endpoint is rate limited to 10 requests per minute per API key.
-​
-Query Parameters
-​
-page
-integerdefault:"1"
-Page number for pagination
-​
-pageSize
-integerdefault:"100"
-Number of projects to return per page (maximum 100)
-​
-Response
-​
-projects
-array
-Array of project objects
-Show Project Object
 
-​
-currentPage
-integer
-Current page number
-​
-totalPages
-integer
-Total number of pages
-​
-totalProjects
-integer
-Total number of projects
-​
-Example Request
+## Query Parameters
 
-cURL
+| Name     | Type    | Default | Description                                         |
+|----------|---------|---------|-----------------------------------------------------|
+| page     | integer | 1       | Page number for pagination                         |
+| pageSize | integer | 100     | Number of projects to return per page (maximum 100)|
 
-JavaScript
+## Response
 
-Python
+- `projects` (array): Array of project objects.  
+  Show Project Object
+- `currentPage` (integer): Current page number.
+- `totalPages` (integer): Total number of pages.
+- `totalProjects` (integer): Total number of projects.
 
-PHP
+## Example Request
 
-Go
+### cURL
 
-Java
-
-Copy
+```bash
 curl -X GET "https://public.reap.video/api/v1/automation/get-all-projects?page=1&pageSize=20" \
   -H "Authorization: Bearer YOUR_API_KEY" \
   -H "Content-Type: application/json"
-​
-Example Response
-​
-Project Status Values
-processing - Project is currently being processed (video analysis, clip generation, etc.)
-completed - All processing has finished successfully, clips are ready
-failed - Processing failed due to an error (invalid video, insufficient credits, etc.)
-​
-Project Types
-clipping - AI-powered clip generation from long-form videos
-reframe - Automatic video reframing for different aspect ratios
-dubbing - Voice dubbing and translation
-captions - Caption and subtitle generation
-​
-Use Cases
-Dashboard Creation
-Build project management dashboards
-Batch Processing
-Monitor multiple projects simultaneously
-Analytics
-Track processing patterns and success rates
-Content Management
-Organize and categorize video projects
+```
 
+### JavaScript
+
+```javascript
 const url = 'https://public.reap.video/api/v1/automation/get-all-projects';
-const options = {method: 'GET', headers: {Authorization: 'Bearer <token>'}, body: undefined};
+const options = { method: 'GET', headers: { Authorization: 'Bearer <token>' }, body: undefined };
 
 try {
   const response = await fetch(url, options);
@@ -101,10 +54,27 @@ try {
 } catch (error) {
   console.error(error);
 }
+```
 
-200
+### Python
 
-Copy
+Python
+
+### PHP
+
+PHP
+
+### Go
+
+Go
+
+### Java
+
+Java
+
+## Example Response
+
+```json
 {
   "projects": [
     {
@@ -147,3 +117,24 @@ Copy
   "totalPages": 123,
   "totalProjects": 123
 }
+```
+
+## Project Status Values
+
+- processing - Project is currently being processed (video analysis, clip generation, etc.).
+- completed - All processing has finished successfully, clips are ready.
+- failed - Processing failed due to an error (invalid video, insufficient credits, etc.).
+
+## Project Types
+
+- clipping - AI-powered clip generation from long-form videos.
+- reframe - Automatic video reframing for different aspect ratios.
+- dubbing - Voice dubbing and translation.
+- captions - Caption and subtitle generation.
+
+## Use Cases
+
+- **Dashboard Creation**: Build project management dashboards.
+- **Batch Processing**: Monitor multiple projects simultaneously.
+- **Analytics**: Track processing patterns and success rates.
+- **Content Management**: Organize and categorize video projects.

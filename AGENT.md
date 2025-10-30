@@ -17,3 +17,6 @@ the UI needs to expose.
 - Surface undocumented gaps or inconsistencies you discover while implementing features.
 - Align component naming, user-facing labels, and validation messages with terminology used in the docs.
 - Add follow-up documentation updates whenever UI changes require API documentation adjustments.
+- Maintain `project-manager/tasks.md` as the central project log: record pending, upcoming, and completed tasks; update the status on every change; and note the next steps in your development workflow.
+- Read `project-manager/general-objectives.md` before planning work to keep feature decisions aligned with the product goals.
+- Follow the conventions in `project-manager/styling-guide.md` so Tailwind and Lucide usage stays consistent across the UI.
