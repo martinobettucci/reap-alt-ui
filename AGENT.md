@@ -5,9 +5,10 @@ Before working on the application UI, make sure you understand the API surface t
 the UI needs to expose.
 
 ## How to self-orient
-- Read `docs/01-introduction.md` to get the high-level overview of the platform.
-- Review the `docs/0X-api.md` files (01–14) for endpoint details, payloads, and usage patterns.
-- Inspect the examples in `docs/exemples/` to see end-to-end request and response flows.
+- Start with `docs/introduction.md` for the platform overview.
+- Read `docs/authentication.md` and `docs/quickstart.md` to confirm access requirements and baseline flows.
+- Dive into the endpoint guides in `docs/api-*.md`, where each file name matches the action it documents (for example, `docs/api-get-all-presets.md`).
+- Explore end-to-end request and response walkthroughs in `docs/examples/`, which mirror the endpoint file names (for example, `docs/examples/example-get-all-presets.md`).
 - Keep notes on required parameters, error handling, authentication, and any rate limits the UI must respect.
 - When adding or updating UI features, cross-check that every API interaction traces back to the documented behavior.
 
