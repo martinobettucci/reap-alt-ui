@@ -233,9 +233,11 @@ const UploadsPage: React.FC = () => {
               <thead className="bg-slate-900/80 text-xs uppercase tracking-wide text-slate-500">
                 <tr>
                   <th className="px-4 py-3 font-medium">Filename</th>
+                  <th className="px-4 py-3 font-medium">Type</th>
                   <th className="px-4 py-3 font-medium">Status</th>
                   <th className="px-4 py-3 font-medium">Size</th>
                   <th className="px-4 py-3 font-medium">Content type</th>
+                  <th className="px-4 py-3 font-medium">Created</th>
                   <th className="px-4 py-3 font-medium">Updated</th>
                   <th className="px-4 py-3 font-medium">Actions</th>
                 </tr>
@@ -246,6 +248,9 @@ const UploadsPage: React.FC = () => {
                     <tr key={index} className="animate-pulse">
                       <td className="px-4 py-3">
                         <div className="h-4 w-40 rounded bg-slate-800/80" />
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="h-4 w-20 rounded bg-slate-800/80" />
                       </td>
                       <td className="px-4 py-3">
                         <div className="h-5 w-24 rounded-full bg-slate-800/80" />
@@ -260,13 +265,16 @@ const UploadsPage: React.FC = () => {
                         <div className="h-4 w-28 rounded bg-slate-800/80" />
                       </td>
                       <td className="px-4 py-3">
+                        <div className="h-4 w-28 rounded bg-slate-800/80" />
+                      </td>
+                      <td className="px-4 py-3">
                         <div className="h-4 w-24 rounded bg-slate-800/80" />
                       </td>
                     </tr>
                   ))
                 ) : uploadsQuery.isError ? (
                   <tr>
-                    <td colSpan={6} className="px-4 py-6">
+                    <td colSpan={8} className="px-4 py-6">
                       <div className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-200">
                         {uploadsQuery.error instanceof Error
                           ? uploadsQuery.error.message
@@ -276,13 +284,13 @@ const UploadsPage: React.FC = () => {
                   </tr>
                 ) : uploadsQuery.uploads.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="px-4 py-12 text-center text-sm text-slate-400">
+                    <td colSpan={8} className="px-4 py-12 text-center text-sm text-slate-400">
                       {emptyStateDescription}
                     </td>
                   </tr>
                 ) : displayedUploads.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="px-4 py-12 text-center text-sm text-slate-400">
+                    <td colSpan={8} className="px-4 py-12 text-center text-sm text-slate-400">
                       {emptyStateDescription}
                     </td>
                   </tr>
@@ -301,6 +309,9 @@ const UploadsPage: React.FC = () => {
                           </span>
                         )}
                       </td>
+                      <td className="px-4 py-3 text-sm capitalize text-slate-300">
+                        {upload.fileType ?? '—'}
+                      </td>
                       <td className="px-4 py-3">
                         <span className={`inline-flex items-center rounded-full px-3 py-1 text-xs font-medium capitalize ${statusBadgeClasses[upload.status]}`}>
                           {upload.status}
@@ -311,6 +322,9 @@ const UploadsPage: React.FC = () => {
                       </td>
                       <td className="px-4 py-3 text-sm text-slate-300">
                         {upload.contentType ?? '—'}
+                      </td>
+                      <td className="px-4 py-3 text-sm text-slate-400">
+                        {formatTimestamp(upload.createdAt)}
                       </td>
                       <td className="px-4 py-3 text-sm text-slate-400">
                         {formatTimestamp(upload.updatedAt)}

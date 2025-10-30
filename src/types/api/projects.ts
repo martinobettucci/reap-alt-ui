@@ -11,6 +11,24 @@ export interface ProjectSummary {
   projectType: ProjectType;
   source: ProjectSource;
   genre: string | null;
+  topics?: string[];
+  clipDurations?: Array<{ min: number; max: number } | Record<string, unknown>>;
+  selectedStart?: number | null;
+  selectedEnd?: number | null;
+  reframeClips?: boolean;
+  exportResolution?: number | null;
+  exportOrientation?: string | null;
+  captionsPreset?: string | null;
+  enableCaptions?: boolean;
+  enableEmojies?: boolean;
+  enableEmojis?: boolean;
+  enableHighlights?: boolean;
+  language?: string | null;
+  dubbingLanguage?: string | null;
+  translateTranscription?: boolean | null;
+  translationLanguages?: string[] | null;
+  metadata?: Record<string, unknown> | null;
+  urls?: Record<string, string | null> | null;
   createdAt: number;
   updatedAt: number;
 }
@@ -33,6 +51,7 @@ export interface ProjectDetails extends ProjectSummary {
   captionsPreset: string | null;
   enableCaptions: boolean;
   enableEmojies: boolean;
+  enableEmojis?: boolean;
   enableHighlights: boolean;
   language: string | null;
   dubbingLanguage: string | null;
@@ -62,6 +81,7 @@ export interface ProjectClip {
   id: string;
   projectId: string;
   clipUrl: string;
+  clipWithCaptionsUrl?: string | null;
   startTime: number;
   endTime: number;
   duration: number;
@@ -78,6 +98,7 @@ export interface ProjectClip {
   captionsPreset: string | null;
   enableCaptions: boolean | null;
   enableEmojies: boolean | null;
+  enableEmojis?: boolean | null;
   enableHighlights: boolean | null;
   metadata: Record<string, unknown> | null;
   createdAt: number;

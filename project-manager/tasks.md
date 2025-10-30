@@ -26,6 +26,7 @@ _Last updated: 2025-10-30_
 - [x] Enhanced project detail outputs with dedicated panels, copy-anywhere actions, and copy-all utility.
 - [x] Hooked dubbing creation form into `get-dubbing-languages` with API-backed selectors and graceful fallback.
 - [x] Added Create settings tab to persist preferred language, captions preset, export resolution, and orientation per session.
+- [x] Drafted API presentation plan mapping response fields to UI projections (`project-manager/api-presentation-plan.md`).
 
 ## In Progress
 - [ ] Pending next focus.

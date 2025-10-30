@@ -3,7 +3,7 @@ import { useNavigate, useOutletContext } from 'react-router-dom';
 import { Button, RequireApiKey } from '../components';
 import { useProjectsQuery, getProjectStatusBadge, useNotify, useUserProjectsStore } from '../hooks';
 import { upsertUserProject } from '../storage/sessionProjectsStore';
-import { ProjectStatus, ProjectType, ProjectSummary } from '../types';
+import { ProjectStatus, ProjectType, ProjectSummary, ProjectSource } from '../types';
 
 interface LayoutOutletContext {
   openApiModal: () => void;
@@ -41,6 +41,56 @@ const formatTimestamp = (unixSeconds: number) => {
     return '—';
   }
   return new Date(unixSeconds * 1000).toLocaleString();
+};
+
+const formatOrientationLabel = (orientation?: string | null) => {
+  if (!orientation) {
+    return 'Default orientation';
+  }
+  return orientation.charAt(0).toUpperCase() + orientation.slice(1);
+};
+
+const formatSourceLabel = (source: ProjectSource) => {
+  switch (source) {
+    case 'youtube':
+      return 'YouTube';
+    case 'user_upload':
+      return 'Upload';
+    case 'external':
+      return 'External';
+    default:
+      return source;
+  }
+};
+
+const formatArray = (values: string[] | null | undefined, limit = 3) => {
+  if (!values || values.length === 0) {
+    return [];
+  }
+  return values.slice(0, limit);
+};
+
+const formatTranslationLanguages = (values: string[] | null | undefined) => {
+  if (!values || values.length === 0) {
+    return '—';
+  }
+  return values.join(', ');
+};
+
+const formatClipDurationRange = (value: unknown) => {
+  if (Array.isArray(value) && value.length === 2) {
+    const [min, max] = value;
+    if (typeof min === 'number' && typeof max === 'number') {
+      return `${Math.round(min)}s–${Math.round(max)}s`;
+    }
+  }
+  if (value && typeof value === 'object' && 'min' in value && 'max' in value) {
+    const record = value as { min?: number; max?: number };
+    if (typeof record.min === 'number' && typeof record.max === 'number') {
+      return `${Math.round(record.min)}s–${Math.round(record.max)}s`;
+    }
+  }
+  return null;
 };
 
 const ProjectsPage: React.FC = () => {
@@ -282,8 +332,9 @@ const ProjectsPage: React.FC = () => {
               <thead className="bg-slate-900/80 text-xs uppercase tracking-wide text-slate-500">
                 <tr>
                   <th className="px-4 py-3 font-medium">Project</th>
-                  <th className="px-4 py-3 font-medium">Type</th>
+                  <th className="px-4 py-3 font-medium">Configuration</th>
                   <th className="px-4 py-3 font-medium">Status</th>
+                  <th className="px-4 py-3 font-medium">Languages</th>
                   <th className="px-4 py-3 font-medium">Billed</th>
                   <th className="px-4 py-3 font-medium">Updated</th>
                   <th className="px-4 py-3 font-medium">Actions</th>
@@ -297,7 +348,7 @@ const ProjectsPage: React.FC = () => {
                         <div className="h-4 w-48 rounded bg-slate-800/80" />
                       </td>
                       <td className="px-4 py-3">
-                        <div className="h-4 w-20 rounded bg-slate-800/80" />
+                        <div className="h-4 w-36 rounded bg-slate-800/80" />
                       </td>
                       <td className="px-4 py-3">
                         <div className="h-5 w-24 rounded-full bg-slate-800/80" />
@@ -309,13 +360,16 @@ const ProjectsPage: React.FC = () => {
                         <div className="h-4 w-24 rounded bg-slate-800/80" />
                       </td>
                       <td className="px-4 py-3">
+                        <div className="h-4 w-28 rounded bg-slate-800/80" />
+                      </td>
+                      <td className="px-4 py-3">
                         <div className="h-4 w-24 rounded bg-slate-800/80" />
                       </td>
                     </tr>
                   ))
                 ) : projectsQuery.isError ? (
                   <tr>
-                    <td colSpan={6} className="px-4 py-6">
+                    <td colSpan={7} className="px-4 py-6">
                       <div className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-200">
                         {projectsQuery.error instanceof Error
                           ? projectsQuery.error.message
@@ -325,13 +379,13 @@ const ProjectsPage: React.FC = () => {
                   </tr>
                 ) : projects.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="px-4 py-12 text-center text-sm text-slate-400">
+                    <td colSpan={7} className="px-4 py-12 text-center text-sm text-slate-400">
                       {emptyStateMessage}
                     </td>
                   </tr>
                 ) : displayedProjects.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="px-4 py-12 text-center text-sm text-slate-400">
+                    <td colSpan={7} className="px-4 py-12 text-center text-sm text-slate-400">
                       {emptyStateMessage}
                     </td>
                   </tr>
@@ -339,27 +393,166 @@ const ProjectsPage: React.FC = () => {
                   displayedProjects.map((project) => {
                     const statusBadge = getProjectStatusBadge(project.status);
                     const isMine = userProjectsStore.ids.includes(project.id);
+                    const metadata = (project.metadata ?? null) as
+                      | {
+                          duration?: number;
+                          width?: number;
+                          height?: number;
+                          aspectRatio?: string;
+                          size?: number;
+                        }
+                      | null;
+                    const enableEmojis = project.enableEmojies ?? project.enableEmojis ?? false;
+                    const clipDurationRanges = Array.isArray(project.clipDurations)
+                      ? project.clipDurations
+                          .map((value) => formatClipDurationRange(value))
+                          .filter((value): value is string => Boolean(value))
+                      : [];
                     return (
                       <tr
                         key={project.id}
                         className="cursor-pointer transition hover:bg-slate-900/70"
                         onClick={() => navigate(`/projects/${project.id}`)}
                       >
-                        <td className="max-w-sm truncate px-4 py-3 font-medium text-slate-100">
-                          <div className="flex flex-col">
-                            <span className="flex items-center gap-2">
-                              <span>{project.title || 'Untitled project'}</span>
-                              {isMine && (
-                                <span className="inline-flex items-center rounded-full border border-emerald-500/40 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-emerald-200">
-                                  Mine
-                                </span>
+                        <td className="px-4 py-3">
+                          <div className="flex items-start gap-3">
+                            <div className="h-14 w-20 overflow-hidden rounded-lg border border-slate-800 bg-slate-900/60">
+                              {project.thumbnail ? (
+                                <img
+                                  src={project.thumbnail}
+                                  alt=""
+                                  className="h-full w-full object-cover"
+                                  loading="lazy"
+                                />
+                              ) : (
+                                <div className="flex h-full w-full items-center justify-center text-xs text-slate-600">
+                                  No image
+                                </div>
                               )}
-                            </span>
-                            <span className="text-xs text-slate-500">{project.id}</span>
+                            </div>
+                            <div className="flex flex-col gap-1">
+                              <div className="flex flex-wrap items-center gap-2 text-sm font-semibold text-slate-100">
+                                <span>{project.title || 'Untitled project'}</span>
+                                <span className="rounded-full border border-slate-700 bg-slate-900/70 px-2 py-0.5 text-[10px] uppercase tracking-wide text-slate-400">
+                                  {formatSourceLabel(project.source)}
+                                </span>
+                                <span className="rounded-full border border-slate-700 bg-slate-900/70 px-2 py-0.5 text-[10px] uppercase tracking-wide text-slate-400">
+                                  {project.projectType}
+                                </span>
+                                {project.genre && (
+                                  <span className="rounded-full border border-slate-700 bg-slate-900/70 px-2 py-0.5 text-[10px] uppercase tracking-wide text-slate-400">
+                                    {project.genre}
+                                  </span>
+                                )}
+                                {isMine && (
+                                  <span className="inline-flex items-center rounded-full border border-emerald-500/40 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-emerald-200">
+                                    Mine
+                                  </span>
+                                )}
+                              </div>
+                              <span className="text-xs text-slate-500">{project.id}</span>
+                              {formatArray(project.topics, 3).length > 0 && (
+                                <div className="flex flex-wrap gap-1 pt-1">
+                                  {formatArray(project.topics, 3).map((topic) => (
+                                    <span
+                                      key={topic}
+                                      className="rounded-full border border-slate-700 bg-slate-900/70 px-2 py-0.5 text-[10px] text-slate-300"
+                                    >
+                                      {topic}
+                                    </span>
+                                  ))}
+                                  {project.topics && project.topics.length > 3 && (
+                                    <span className="text-[10px] text-slate-400">
+                                      +{project.topics.length - 3} more
+                                    </span>
+                                  )}
+                                </div>
+                              )}
+                            </div>
                           </div>
                         </td>
-                        <td className="px-4 py-3 text-sm capitalize text-slate-300">
-                          {project.projectType}
+                        <td className="px-4 py-3 text-sm text-slate-300">
+                          <div className="flex flex-col gap-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="rounded-md border border-slate-700 bg-slate-900/70 px-2 py-0.5 text-xs text-slate-200">
+                                {formatOrientationLabel(project.exportOrientation)}
+                              </span>
+                              <span className="rounded-md border border-slate-700 bg-slate-900/70 px-2 py-0.5 text-xs text-slate-200">
+                                {project.exportResolution ? `${project.exportResolution}p` : 'Default res'}
+                              </span>
+                              <span className="rounded-md border border-slate-700 bg-slate-900/70 px-2 py-0.5 text-xs text-slate-200">
+                                Reframe {project.reframeClips ? 'on' : 'off'}
+                              </span>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400">
+                              <span>
+                                Captions: {project.enableCaptions ? 'Enabled' : 'Disabled'}
+                              </span>
+                              {project.captionsPreset && (
+                                <span className="rounded-md border border-slate-700 bg-slate-900/70 px-2 py-0.5 text-[11px] text-slate-200">
+                                  {project.captionsPreset}
+                                </span>
+                              )}
+                              {enableEmojis && <span>Emojis ✓</span>}
+                              {project.enableHighlights && <span>Highlights ✓</span>}
+                            </div>
+                            {(typeof project.selectedStart === 'number' ||
+                              typeof project.selectedEnd === 'number') && (
+                              <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400">
+                                {typeof project.selectedStart === 'number' && (
+                                  <span>Start {formatDuration(project.selectedStart)}</span>
+                                )}
+                                {typeof project.selectedEnd === 'number' && (
+                                  <span>End {formatDuration(project.selectedEnd)}</span>
+                                )}
+                              </div>
+                            )}
+                            {clipDurationRanges.length > 0 && (
+                              <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400">
+                                <span className="text-slate-500">Clip ranges:</span>
+                                {clipDurationRanges.slice(0, 3).map((range) => (
+                                  <span
+                                    key={range}
+                                    className="rounded-md border border-slate-700 bg-slate-900/70 px-2 py-0.5 text-[11px] text-slate-200"
+                                  >
+                                    {range}
+                                  </span>
+                                ))}
+                                {clipDurationRanges.length > 3 && (
+                                  <span className="text-[11px] text-slate-500">
+                                    +{clipDurationRanges.length - 3} more
+                                  </span>
+                                )}
+                              </div>
+                            )}
+                            {metadata && (
+                              <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                                {typeof metadata.duration === 'number' && (
+                                  <span>Duration {formatDuration(metadata.duration)}</span>
+                                )}
+                                {typeof metadata.width === 'number' &&
+                                  typeof metadata.height === 'number' && (
+                                    <span>
+                                      {metadata.width}×{metadata.height}
+                                    </span>
+                                  )}
+                                {typeof metadata.aspectRatio === 'string' && (
+                                  <span>Aspect {metadata.aspectRatio}</span>
+                                )}
+                                {typeof metadata.size === 'number' && (
+                                  <span>
+                                    {(metadata.size / (1024 * 1024)).toFixed(1)} MB
+                                  </span>
+                                )}
+                              </div>
+                            )}
+                            {project.urls && (
+                              <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400">
+                                {project.urls.videoFile && <span>Processed video ✓</span>}
+                                {project.urls.audioFile && <span>Processed audio ✓</span>}
+                              </div>
+                            )}
+                          </div>
                         </td>
                         <td className="px-4 py-3">
                           <span
@@ -367,6 +560,24 @@ const ProjectsPage: React.FC = () => {
                           >
                             {statusBadge.label}
                           </span>
+                        </td>
+                        <td className="px-4 py-3 text-sm text-slate-300">
+                          <div className="flex flex-col gap-1">
+                            <span className="font-medium text-slate-100">
+                              {project.language ?? '—'}
+                            </span>
+                            <span className="text-xs text-slate-400">
+                              Transcription: {project.translateTranscription ? 'Translated' : 'Original only'}
+                            </span>
+                            <span className="text-xs text-slate-400">
+                              Target: {project.dubbingLanguage ?? '—'}
+                            </span>
+                            <span className="text-xs text-slate-400">
+                              {project.translationLanguages && project.translationLanguages.length > 0
+                                ? `Translations: ${formatTranslationLanguages(project.translationLanguages)}`
+                                : 'No translation languages'}
+                            </span>
+                          </div>
                         </td>
                         <td className="px-4 py-3 text-sm text-slate-300">
                           {formatDuration(project.billedDuration)}

@@ -30,6 +30,56 @@ const formatDuration = (seconds: number | null) => {
   return `${minutes}m ${remainder}s`;
 };
 
+const formatSecondsAsClock = (seconds: number | null) => {
+  if (seconds === null || Number.isNaN(seconds)) {
+    return '—';
+  }
+  const minutes = Math.floor(seconds / 60);
+  const remainder = Math.round(seconds % 60);
+  const paddedSeconds = remainder.toString().padStart(2, '0');
+  return `${minutes}:${paddedSeconds}`;
+};
+
+const formatBytes = (bytes?: number | null) => {
+  if (typeof bytes !== 'number' || Number.isNaN(bytes)) {
+    return '—';
+  }
+  if (bytes === 0) {
+    return '0 B';
+  }
+  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+  const index = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1);
+  const value = bytes / Math.pow(1024, index);
+  return `${value.toFixed(1)} ${units[index]}`;
+};
+
+const formatBitrate = (bitrate?: number | null) => {
+  if (typeof bitrate !== 'number' || Number.isNaN(bitrate)) {
+    return '—';
+  }
+  if (bitrate <= 0) {
+    return '—';
+  }
+  const mbps = bitrate / 1_000_000;
+  return `${mbps.toFixed(2)} Mbps`;
+};
+
+const formatClipDurationRange = (value: unknown) => {
+  if (Array.isArray(value) && value.length === 2) {
+    const [min, max] = value;
+    if (typeof min === 'number' && typeof max === 'number') {
+      return `${Math.round(min)}s–${Math.round(max)}s`;
+    }
+  }
+  if (value && typeof value === 'object' && 'min' in value && 'max' in value) {
+    const record = value as { min?: number; max?: number };
+    if (typeof record.min === 'number' && typeof record.max === 'number') {
+      return `${Math.round(record.min)}s–${Math.round(record.max)}s`;
+    }
+  }
+  return null;
+};
+
 const clipsGridColumns = 'grid gap-4 md:grid-cols-2 xl:grid-cols-3';
 const assetActionButtonClasses =
   'inline-flex items-center justify-center rounded-lg border border-slate-700 px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:bg-slate-800/60 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:ring-offset-2 focus:ring-offset-slate-950 disabled:cursor-not-allowed disabled:opacity-60';
@@ -225,14 +275,59 @@ const ProjectDetailPage: React.FC = () => {
   });
   const clipAssetLinks = useMemo(() => {
     const clips = clipsQuery.data?.data?.clips ?? [];
-    return clips
-      .filter((clip) => Boolean(clip.clipUrl))
-      .map((clip) => ({
-        id: clip.id,
-        label: clip.title ?? 'Clip',
-        url: clip.clipUrl
-      }));
+    const links: Array<{ id: string; label: string; url: string }> = [];
+    clips.forEach((clip) => {
+      if (clip.clipUrl) {
+        links.push({
+          id: `${clip.id}-clip`,
+          label: clip.title ? `${clip.title} (clip)` : 'Clip asset',
+          url: clip.clipUrl
+        });
+      }
+      if (clip.clipWithCaptionsUrl) {
+        links.push({
+          id: `${clip.id}-captions`,
+          label: clip.title ? `${clip.title} (captions)` : 'Clip with captions',
+          url: clip.clipWithCaptionsUrl
+        });
+      }
+    });
+    return links;
   }, [clipsQuery.data]);
+  const primaryAssets = useMemo(() => {
+    if (!project) {
+      return [];
+    }
+
+    const assets: Array<{ key: string; label: string; url: string }> = [];
+
+    if (project.sourceVideo) {
+      assets.push({
+        key: 'sourceVideo',
+        label: 'Source video',
+        url: project.sourceVideo
+      });
+    }
+
+    if (project.urls?.videoFile) {
+      assets.push({
+        key: 'videoFile',
+        label: 'Processed video',
+        url: String(project.urls.videoFile)
+      });
+    }
+
+    if (project.urls?.audioFile) {
+      assets.push({
+        key: 'audioFile',
+        label: 'Processed audio',
+        url: String(project.urls.audioFile)
+      });
+    }
+
+    return assets;
+  }, [project]);
+
   const allAssetLinks = useMemo(() => {
     const linkSet = new Set<string>();
     const addLink = (url: string) => {
@@ -241,13 +336,14 @@ const ProjectDetailPage: React.FC = () => {
       }
     };
 
+    primaryAssets.forEach((asset) => addLink(asset.url));
     captionAssets.forEach((asset) => addLink(asset.url));
     dubbingAssets.forEach((asset) => addLink(asset.url));
     otherAssets.forEach((asset) => addLink(asset.url));
     clipAssetLinks.forEach((asset) => addLink(asset.url));
 
     return Array.from(linkSet.values());
-  }, [captionAssets, dubbingAssets, otherAssets, clipAssetLinks]);
+  }, [primaryAssets, captionAssets, dubbingAssets, otherAssets, clipAssetLinks]);
   const reframeAsset = useMemo(() => {
     if (project?.projectType !== 'reframe') {
       return null;
@@ -266,11 +362,47 @@ const ProjectDetailPage: React.FC = () => {
     if (!project) {
       return otherAssets;
     }
-    if (project.projectType === 'reframe') {
-      return otherAssets.filter((asset) => asset.key !== 'videoFile');
+    const primaryKeys = new Set(primaryAssets.map((asset) => asset.key));
+    return otherAssets.filter((asset) => !primaryKeys.has(asset.key));
+  }, [otherAssets, primaryAssets, project]);
+  const clipDurationRanges = useMemo(() => {
+    if (!project?.clipDurations) {
+      return [];
     }
-    return otherAssets;
-  }, [otherAssets, project]);
+    return project.clipDurations
+      .map((value) => formatClipDurationRange(value))
+      .filter((value): value is string => Boolean(value));
+  }, [project?.clipDurations]);
+  const translationLanguageLabels = useMemo(() => {
+    if (!project?.translationLanguages || project.translationLanguages.length === 0) {
+      return [];
+    }
+    return project.translationLanguages.map((code) => {
+      const name = getLanguageName(code);
+      return name ? `${name} (${code})` : code;
+    });
+  }, [project?.translationLanguages]);
+  const projectMetadata = useMemo(() => {
+    if (!project?.metadata) {
+      return null;
+    }
+    return project.metadata as {
+      width?: number;
+      height?: number;
+      aspectRatio?: string;
+      size?: number;
+      bitrate?: number;
+      fps?: number;
+      duration?: number;
+      codec?: string;
+      codecFullName?: string;
+      format?: string;
+      formatFullName?: string;
+      rotation?: number;
+      resolution?: number;
+    };
+  }, [project?.metadata]);
+  const enableEmojis = project?.enableEmojies ?? project?.enableEmojis ?? false;
 
   useEffect(() => {
     if (!currentStatus) {
@@ -369,71 +501,177 @@ const ProjectDetailPage: React.FC = () => {
 
     return (
       <div className={clipsGridColumns}>
-        {clips.map((clip) => (
-          <div key={clip.id} className="rounded-xl border border-slate-800 bg-slate-900/60 p-4">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <h4 className="text-sm font-semibold text-slate-100">{clip.title ?? 'Clip'}</h4>
-                <p className="text-xs text-slate-400">{formatDuration(clip.duration)}</p>
+        {clips.map((clip) => {
+          const clipMetadata = (clip.metadata ?? null) as {
+            width?: number;
+            height?: number;
+            aspectRatio?: string;
+            size?: number;
+            bitrate?: number;
+            fps?: number;
+            resolution?: number;
+          } | null;
+          const clipEnableEmojis = clip.enableEmojies ?? clip.enableEmojis ?? false;
+          const clipTranslations = clip.translationLanguages ?? [];
+          const captionsUrl = clip.clipWithCaptionsUrl ?? null;
+          return (
+            <div key={clip.id} className="rounded-xl border border-slate-800 bg-slate-900/60 p-4">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <h4 className="text-sm font-semibold text-slate-100">{clip.title ?? 'Clip'}</h4>
+                  <p className="text-xs text-slate-400">{formatDuration(clip.duration)}</p>
+                </div>
+                {clip.viralityScore !== null && (
+                  <span className="inline-flex items-center rounded-full bg-brand-500/15 px-2 py-1 text-xs font-semibold text-brand-200">
+                    Score {clip.viralityScore?.toFixed(1)}
+                  </span>
+                )}
               </div>
-              {clip.viralityScore !== null && (
-                <span className="inline-flex items-center rounded-full bg-brand-500/15 px-2 py-1 text-xs font-semibold text-brand-200">
-                  Score {clip.viralityScore?.toFixed(1)}
-                </span>
+              <div className="mt-4 space-y-2 text-xs text-slate-400">
+                <p>
+                  <span className="font-semibold text-slate-300">Primary URL:</span>{' '}
+                  {clip.clipUrl ? (
+                    <a
+                      href={clip.clipUrl}
+                      className="break-all text-brand-300 underline"
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      {clip.clipUrl}
+                    </a>
+                  ) : (
+                    '—'
+                  )}
+                </p>
+                {captionsUrl && (
+                  <p>
+                    <span className="font-semibold text-slate-300">Captions URL:</span>{' '}
+                    <a
+                      href={captionsUrl}
+                      className="break-all text-brand-300 underline"
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      {captionsUrl}
+                    </a>
+                  </p>
+                )}
+                <p>
+                  <span className="font-semibold text-slate-300">Topic:</span> {clip.topic ?? '—'}
+                </p>
+                <p>
+                  <span className="font-semibold text-slate-300">Caption:</span> {clip.caption ?? '—'}
+                </p>
+                <p>
+                  <span className="font-semibold text-slate-300">Language:</span> {clip.language ?? '—'}
+                </p>
+                <p>
+                  <span className="font-semibold text-slate-300">Translations:</span>{' '}
+                  {clipTranslations.length > 0 ? clipTranslations.join(', ') : '—'}
+                </p>
+                <p>
+                  <span className="font-semibold text-slate-300">Window:</span>{' '}
+                  {`${formatSecondsAsClock(clip.startTime)} → ${formatSecondsAsClock(clip.endTime)}`}
+                </p>
+                <p>
+                  <span className="font-semibold text-slate-300">Orientation &amp; quality:</span>{' '}
+                  {(clip.exportOrientation ?? 'Default').toString()} ·{' '}
+                  {clip.exportResolution ? `${clip.exportResolution}p` : 'Original resolution'}
+                </p>
+                <p>
+                  <span className="font-semibold text-slate-300">Captions:</span>{' '}
+                  {clip.enableCaptions ? 'Enabled' : 'Disabled'}
+                  {clip.captionsPreset ? ` • ${clip.captionsPreset}` : ''}
+                  {clipEnableEmojis || clip.enableHighlights ? (
+                    <>
+                      {' '}
+                      (
+                      {[clipEnableEmojis ? 'Emojis' : null, clip.enableHighlights ? 'Highlights' : null]
+                        .filter(Boolean)
+                        .join(', ')}
+                      )
+                    </>
+                  ) : null}
+                </p>
+              </div>
+              {clipMetadata && (
+                <div className="mt-3 flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
+                  {typeof clipMetadata.width === 'number' &&
+                    typeof clipMetadata.height === 'number' && (
+                      <span>
+                        {clipMetadata.width}×{clipMetadata.height}
+                      </span>
+                    )}
+                  {typeof clipMetadata.aspectRatio === 'string' && (
+                    <span>Aspect {clipMetadata.aspectRatio}</span>
+                  )}
+                  {typeof clipMetadata.resolution === 'number' && (
+                    <span>{clipMetadata.resolution}p</span>
+                  )}
+                  {typeof clipMetadata.fps === 'number' && <span>{clipMetadata.fps} fps</span>}
+                  {typeof clipMetadata.bitrate === 'number' && (
+                    <span>{formatBitrate(clipMetadata.bitrate)}</span>
+                  )}
+                  {typeof clipMetadata.size === 'number' && (
+                    <span>{formatBytes(clipMetadata.size)}</span>
+                  )}
+                </div>
               )}
+              <div className="mt-4 flex flex-wrap items-center gap-2">
+                {clip.clipUrl ? (
+                  <a
+                    href={clip.clipUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className={assetActionButtonClasses}
+                  >
+                    Download clip
+                  </a>
+                ) : (
+                  <button
+                    type="button"
+                    className={assetActionButtonClasses}
+                    disabled
+                    title="Asset pending completion"
+                  >
+                    Download clip
+                  </button>
+                )}
+                {clip.clipUrl && (
+                  <button
+                    type="button"
+                    className={assetActionButtonClasses}
+                    onClick={() => handleCopyLink(clip.clipUrl)}
+                  >
+                    Copy clip link
+                  </button>
+                )}
+                {captionsUrl && (
+                  <>
+                    <a
+                      href={captionsUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className={assetActionButtonClasses}
+                    >
+                      Download captions clip
+                    </a>
+                    <button
+                      type="button"
+                      className={assetActionButtonClasses}
+                      onClick={() => handleCopyLink(captionsUrl)}
+                    >
+                      Copy captions link
+                    </button>
+                  </>
+                )}
+              </div>
+              <div className="mt-4 text-[11px] text-slate-500">
+                Created {formatTimestamp(clip.createdAt)} • Updated {formatTimestamp(clip.updatedAt)}
+              </div>
             </div>
-            <div className="mt-4 space-y-2 text-xs text-slate-400">
-              <p>
-                <span className="font-semibold text-slate-300">URL:</span>{' '}
-                <a
-                  href={clip.clipUrl}
-                  className="break-all text-brand-300 underline"
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  {clip.clipUrl}
-                </a>
-              </p>
-              <p>
-                <span className="font-semibold text-slate-300">Topic:</span> {clip.topic ?? '—'}
-              </p>
-            </div>
-            <div className="mt-4 flex flex-wrap items-center gap-2">
-              {clip.clipUrl ? (
-                <a
-                  href={clip.clipUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className={assetActionButtonClasses}
-                >
-                  Download
-                </a>
-              ) : (
-                <button
-                  type="button"
-                  className={assetActionButtonClasses}
-                  disabled
-                  title="Asset pending completion"
-                >
-                  Download
-                </button>
-              )}
-              <button
-                type="button"
-                className={assetActionButtonClasses}
-                onClick={() => {
-                  if (clip.clipUrl) {
-                    handleCopyLink(clip.clipUrl);
-                  }
-                }}
-                disabled={!clip.clipUrl}
-                title={!clip.clipUrl ? 'Asset pending completion' : undefined}
-              >
-                Copy link
-              </button>
-            </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
     );
   };
@@ -470,29 +708,86 @@ const ProjectDetailPage: React.FC = () => {
         ) : (
           <div className="space-y-6">
             <header className="rounded-2xl border border-slate-800 bg-slate-900/60 p-6">
-              <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
-                <div>
-                  <p className="text-xs uppercase tracking-wide text-slate-500">Project</p>
-                  <h1 className="mt-1 text-2xl font-semibold text-slate-100">{project.title}</h1>
-                  <p className="mt-2 text-sm text-slate-400">ID: {project.id}</p>
-                  <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
-                    <span className={`inline-flex items-center rounded-full px-3 py-1 font-medium ${statusBadge.className}`}>
-                      {statusBadge.label}
-                    </span>
-                    <span className="rounded-full bg-slate-800 px-3 py-1 text-slate-300">
-                      Type: {project.projectType}
-                    </span>
-                    <span className="rounded-full bg-slate-800 px-3 py-1 text-slate-300">
-                      Source: {project.source}
-                    </span>
-                    <span className="rounded-full bg-slate-800 px-3 py-1 text-slate-300">
-                      Billed: {formatDuration(project.billedDuration)}
-                    </span>
+              <div className="grid gap-6 lg:grid-cols-[minmax(0,320px)_1fr]">
+                <div className="space-y-4">
+                  <div className="overflow-hidden rounded-2xl border border-slate-800 bg-slate-950/60">
+                    {project.thumbnail ? (
+                      <img
+                        src={project.thumbnail}
+                        alt=""
+                        className="h-full w-full object-cover"
+                        loading="lazy"
+                      />
+                    ) : (
+                      <div className="flex aspect-video w-full items-center justify-center text-sm text-slate-500">
+                        No thumbnail available
+                      </div>
+                    )}
+                  </div>
+                  <div className="rounded-xl border border-slate-800 bg-slate-900/70 px-4 py-3 text-xs text-slate-400">
+                    <p className="text-[11px] uppercase tracking-wide text-slate-500">
+                      Technical snapshot
+                    </p>
+                    <div className="mt-2 flex flex-wrap items-center gap-2">
+                      <span className="rounded-full bg-slate-800 px-2.5 py-0.5 text-[11px] text-slate-300">
+                        Type: {project.projectType}
+                      </span>
+                      <span className="rounded-full bg-slate-800 px-2.5 py-0.5 text-[11px] text-slate-300 capitalize">
+                        Source: {project.source}
+                      </span>
+                      <span className="rounded-full bg-slate-800 px-2.5 py-0.5 text-[11px] text-slate-300">
+                        Billed: {formatDuration(project.billedDuration)}
+                      </span>
+                    </div>
+                    {projectMetadata && (
+                      <div className="mt-3 flex flex-wrap items-center gap-2 text-[11px] text-slate-400">
+                        {typeof projectMetadata.width === 'number' &&
+                          typeof projectMetadata.height === 'number' && (
+                            <span>
+                              {projectMetadata.width}×{projectMetadata.height}
+                            </span>
+                          )}
+                        {typeof projectMetadata.aspectRatio === 'string' && (
+                          <span>Aspect {projectMetadata.aspectRatio}</span>
+                        )}
+                        {typeof projectMetadata.resolution === 'number' && (
+                          <span>{projectMetadata.resolution}p</span>
+                        )}
+                        {typeof projectMetadata.fps === 'number' && (
+                          <span>{projectMetadata.fps} fps</span>
+                        )}
+                        {typeof projectMetadata.bitrate === 'number' && (
+                          <span>{formatBitrate(projectMetadata.bitrate)}</span>
+                        )}
+                        {typeof projectMetadata.size === 'number' && (
+                          <span>{formatBytes(projectMetadata.size)}</span>
+                        )}
+                        {typeof projectMetadata.codec === 'string' && (
+                          <span>{projectMetadata.codec.toUpperCase()}</span>
+                        )}
+                      </div>
+                    )}
                   </div>
                 </div>
-                <div className="flex flex-col gap-2 text-xs text-slate-300">
-                  <div className="rounded-xl border border-slate-800 bg-slate-900/70 px-4 py-3">
-                    <p className="text-xs uppercase tracking-wide text-slate-500">Status timeline</p>
+                <div className="flex flex-col gap-4">
+                  <div>
+                    <p className="text-xs uppercase tracking-wide text-slate-500">Project</p>
+                    <h1 className="mt-1 text-2xl font-semibold text-slate-100">{project.title}</h1>
+                    <p className="mt-2 text-sm text-slate-400">ID: {project.id}</p>
+                    <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
+                      <span className={`inline-flex items-center rounded-full px-3 py-1 font-medium ${statusBadge.className}`}>
+                        {statusBadge.label}
+                      </span>
+                      <span className="rounded-full bg-slate-800 px-3 py-1 text-slate-300">
+                        Created: {formatTimestamp(project.createdAt)}
+                      </span>
+                      <span className="rounded-full bg-slate-800 px-3 py-1 text-slate-300">
+                        Updated: {formatTimestamp(project.updatedAt)}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-slate-800 bg-slate-900/70 px-4 py-3 text-xs text-slate-300">
+                    <p className="text-[11px] uppercase tracking-wide text-slate-500">Status timeline</p>
                     <ul className="mt-2 space-y-1 text-slate-400">
                       <li>
                         <span className="font-semibold text-slate-200">Created</span>: {formatTimestamp(project.createdAt)}
@@ -519,12 +814,43 @@ const ProjectDetailPage: React.FC = () => {
                     <dd className="mt-1">{project.genre ?? '—'}</dd>
                   </div>
                   <div>
-                    <dt className="text-xs uppercase tracking-wide text-slate-500">Language</dt>
+                    <dt className="text-xs uppercase tracking-wide text-slate-500">Primary language</dt>
                     <dd className="mt-1">{project.language ?? '—'}</dd>
                   </div>
                   <div>
-                    <dt className="text-xs uppercase tracking-wide text-slate-500">Captions preset</dt>
-                    <dd className="mt-1">{project.captionsPreset ?? '—'}</dd>
+                    <dt className="text-xs uppercase tracking-wide text-slate-500">Translation languages</dt>
+                    <dd className="mt-1">
+                      {translationLanguageLabels.length > 0
+                        ? translationLanguageLabels.join(', ')
+                        : '—'}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs uppercase tracking-wide text-slate-500">
+                      Translate transcription
+                    </dt>
+                    <dd className="mt-1">{project.translateTranscription ? 'Enabled' : 'Disabled'}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs uppercase tracking-wide text-slate-500">Dubbing language</dt>
+                    <dd className="mt-1">{project.dubbingLanguage ?? '—'}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs uppercase tracking-wide text-slate-500">Captions</dt>
+                    <dd className="mt-1">
+                      {project.enableCaptions ? 'Enabled' : 'Disabled'}
+                      {project.captionsPreset ? ` • ${project.captionsPreset}` : ''}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs uppercase tracking-wide text-slate-500">Caption extras</dt>
+                    <dd className="mt-1">
+                      {enableEmojis || project.enableHighlights
+                        ? [enableEmojis ? 'Emojis' : null, project.enableHighlights ? 'Highlights' : null]
+                            .filter(Boolean)
+                            .join(', ')
+                        : 'None'}
+                    </dd>
                   </div>
                   <div>
                     <dt className="text-xs uppercase tracking-wide text-slate-500">Reframe clips</dt>
@@ -536,30 +862,117 @@ const ProjectDetailPage: React.FC = () => {
                   </div>
                   <div>
                     <dt className="text-xs uppercase tracking-wide text-slate-500">Export resolution</dt>
-                    <dd className="mt-1">{project.exportResolution ?? '—'}</dd>
+                    <dd className="mt-1">{project.exportResolution ? `${project.exportResolution}p` : '—'}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs uppercase tracking-wide text-slate-500">Clip duration presets</dt>
+                    <dd className="mt-1">
+                      {clipDurationRanges.length > 0 ? clipDurationRanges.join(', ') : '—'}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs uppercase tracking-wide text-slate-500">Selected window</dt>
+                    <dd className="mt-1">
+                      {typeof project.selectedStart === 'number' || typeof project.selectedEnd === 'number'
+                        ? `${typeof project.selectedStart === 'number' ? formatSecondsAsClock(project.selectedStart) : 'Start'} → ${
+                            typeof project.selectedEnd === 'number' ? formatSecondsAsClock(project.selectedEnd) : 'End'
+                          }`
+                        : 'Full video'}
+                    </dd>
                   </div>
                 </dl>
               </div>
               <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-5">
-                <h2 className="text-lg font-semibold text-slate-100">Metadata</h2>
-                <dl className="mt-4 space-y-2 text-sm text-slate-300">
+                <h2 className="text-lg font-semibold text-slate-100">Content insights</h2>
+                <div className="mt-4 space-y-4 text-sm text-slate-300">
                   <div>
-                    <dt className="text-xs uppercase tracking-wide text-slate-500">Topics</dt>
-                    <dd className="mt-1">
-                      {project.topics && project.topics.length > 0
-                        ? project.topics.join(', ')
-                        : '—'}
-                    </dd>
+                    <p className="text-xs uppercase tracking-wide text-slate-500">Topics</p>
+                    {project.topics && project.topics.length > 0 ? (
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        {project.topics.map((topic) => (
+                          <span
+                            key={topic}
+                            className="rounded-full border border-slate-700 bg-slate-900/70 px-2.5 py-0.5 text-[11px] text-slate-200"
+                          >
+                            {topic}
+                          </span>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="mt-2 text-xs text-slate-500">No topics provided by the API.</p>
+                    )}
                   </div>
-                  <div>
-                    <dt className="text-xs uppercase tracking-wide text-slate-500">Highlights</dt>
-                    <dd className="mt-1">{project.enableHighlights ? 'Enabled' : 'Disabled'}</dd>
+                  <div className="grid grid-cols-1 gap-2 text-xs text-slate-400">
+                    <span>Highlights: {project.enableHighlights ? 'Enabled' : 'Disabled'}</span>
+                    <span>Emojis: {enableEmojis ? 'Enabled' : 'Disabled'}</span>
+                    <span>Captions: {project.enableCaptions ? 'Enabled' : 'Disabled'}</span>
                   </div>
-                  <div>
-                    <dt className="text-xs uppercase tracking-wide text-slate-500">Emojis</dt>
-                    <dd className="mt-1">{project.enableEmojies ? 'Enabled' : 'Disabled'}</dd>
-                  </div>
-                </dl>
+                </div>
+              </div>
+              <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-5">
+                <h2 className="text-lg font-semibold text-slate-100">Technical metadata</h2>
+                {projectMetadata ? (
+                  <dl className="mt-4 space-y-2 text-sm text-slate-300">
+                    <div>
+                      <dt className="text-xs uppercase tracking-wide text-slate-500">Dimensions</dt>
+                      <dd className="mt-1">
+                        {typeof projectMetadata.width === 'number' &&
+                        typeof projectMetadata.height === 'number'
+                          ? `${projectMetadata.width}×${projectMetadata.height}`
+                          : '—'}
+                        {typeof projectMetadata.aspectRatio === 'string'
+                          ? ` • ${projectMetadata.aspectRatio}`
+                          : ''}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs uppercase tracking-wide text-slate-500">Frame rate</dt>
+                      <dd className="mt-1">
+                        {typeof projectMetadata.fps === 'number' ? `${projectMetadata.fps} fps` : '—'}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs uppercase tracking-wide text-slate-500">Bitrate</dt>
+                      <dd className="mt-1">{formatBitrate(projectMetadata.bitrate)}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs uppercase tracking-wide text-slate-500">File size</dt>
+                      <dd className="mt-1">{formatBytes(projectMetadata.size)}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs uppercase tracking-wide text-slate-500">Codec</dt>
+                      <dd className="mt-1">
+                        {projectMetadata.codecFullName ??
+                          projectMetadata.codec ??
+                          '—'}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs uppercase tracking-wide text-slate-500">Format</dt>
+                      <dd className="mt-1">
+                        {projectMetadata.formatFullName ??
+                          projectMetadata.format ??
+                          '—'}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs uppercase tracking-wide text-slate-500">Duration</dt>
+                      <dd className="mt-1">{formatDuration(projectMetadata.duration ?? null)}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs uppercase tracking-wide text-slate-500">Rotation</dt>
+                      <dd className="mt-1">
+                        {typeof projectMetadata.rotation === 'number'
+                          ? `${projectMetadata.rotation}°`
+                          : '—'}
+                      </dd>
+                    </div>
+                  </dl>
+                ) : (
+                  <p className="mt-4 text-sm text-slate-500">
+                    No technical metadata reported for this project.
+                  </p>
+                )}
               </div>
             </section>
 
@@ -585,6 +998,41 @@ const ProjectDetailPage: React.FC = () => {
                   )}
                 </div>
               </div>
+              {primaryAssets.length > 0 && (
+                <div className="mt-4 rounded-xl border border-slate-800 bg-slate-900/60 p-4 text-xs text-slate-300">
+                  <h3 className="text-base font-semibold text-slate-100">Primary assets</h3>
+                  <ul className="mt-3 space-y-2">
+                    {primaryAssets.map((asset) => (
+                      <li
+                        key={asset.key}
+                        className="flex flex-col gap-2 rounded-lg border border-slate-800 bg-slate-950/40 p-3 md:flex-row md:items-center md:justify-between"
+                      >
+                        <div>
+                          <p className="text-sm font-semibold text-slate-100">{asset.label}</p>
+                          <p className="mt-1 break-all text-[11px] text-slate-500">{asset.url}</p>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <a
+                            href={asset.url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className={assetActionButtonClasses}
+                          >
+                            Download
+                          </a>
+                          <button
+                            type="button"
+                            className={assetActionButtonClasses}
+                            onClick={() => handleCopyLink(asset.url)}
+                          >
+                            Copy link
+                          </button>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
               {project.projectType === 'clipping' ? (
                 clipsQuery.isError ? (
                   <div className="mt-4 rounded-lg border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-200">
