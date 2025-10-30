@@ -14,9 +14,11 @@ _Last updated: 2025-10-30_
 - [x] Milestone 1 (uploads) foundations: enhanced API client with error/rate-limit metadata, added TanStack Query hooks, built uploads table with filters and upload URL request modal.
 - [x] Milestone 2 kickoff: defined project types, queries, projects table with filters/search, and project detail skeleton with status polling + clip previews.
 - [x] Added global toast notifications (NotificationProvider) with hooks wired into upload mutations, project errors, and status completions.
+- [x] Expanded project detail outputs: dedicated sections for reframe, dubbing, and caption assets with nullable URL handling plus status timeline summary.
+- [x] Milestone 3 groundwork: preset typings, TanStack query hook, favorites storage, and Presets UI with filters/search/pagination and rate-limit awareness.
 
 ## In Progress
-- [ ] Flesh out project detail experience: surface non-clipping outputs (reframe/dubbing assets) and polish status history.
+- [ ] Document open API questions (preset metadata richness, project status history) and align next milestones.
 
 ## Pending / Next Up
 - [ ] Outline project creation forms for clips, reframe, and dubbing, including validation for required fields and plan constraints.
@@ -29,3 +31,5 @@ _Last updated: 2025-10-30_
 - Uploads max 5 GB; videos MP4/MOV. Some workflows cap duration (clips ≤3h, reframe/dubbing ≤15min).
 - Dubbing languages available via `get-dubbing-languages`; preset IDs via `get-all-presets`.
 - Example docs include incorrect request URLs/fields—verify against main API docs before wiring UI.
+- Preset metadata depth (e.g., style previews) remains unclear—confirm with API team before designing preview cards.
+- Capture project status history once API exposes event timeline to replace current placeholder.

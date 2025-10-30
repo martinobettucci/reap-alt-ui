@@ -182,12 +182,22 @@ const ProjectDetailPage: React.FC = () => {
                     </span>
                   </div>
                 </div>
-                <div className="flex flex-col items-end gap-2 text-right text-xs text-slate-400">
-                  <span>Created: {formatTimestamp(project.createdAt)}</span>
-                  <span>Updated: {formatTimestamp(project.updatedAt)}</span>
-                  {statusQuery.isFetching && (
-                    <span className="text-amber-300">Polling status…</span>
-                  )}
+                <div className="flex flex-col gap-2 text-xs text-slate-300">
+                  <div className="rounded-xl border border-slate-800 bg-slate-900/70 px-4 py-3">
+                    <p className="text-xs uppercase tracking-wide text-slate-500">Status timeline</p>
+                    <ul className="mt-2 space-y-1 text-slate-400">
+                      <li>
+                        <span className="font-semibold text-slate-200">Created</span>: {formatTimestamp(project.createdAt)}
+                      </li>
+                      <li>
+                        <span className="font-semibold text-slate-200">Last update</span>: {formatTimestamp(project.updatedAt)}
+                      </li>
+                      <li>
+                        <span className="font-semibold text-slate-200">Current status</span>: {statusBadge.label}
+                        {statusQuery.isFetching && <span className="ml-2 text-amber-300">Polling…</span>}
+                      </li>
+                    </ul>
+                  </div>
                 </div>
               </div>
             </header>
@@ -275,15 +285,93 @@ const ProjectDetailPage: React.FC = () => {
                   </p>
                 )
               ) : (
-                <div className="mt-4 space-y-3 text-sm text-slate-300">
-                  <p>
-                    Outputs for this project type ({project.projectType}) will be displayed here as the
-                    integration progresses.
-                  </p>
-                  {project.urls && (
-                    <div className="rounded-lg border border-slate-800 bg-slate-950/60 px-3 py-2 text-xs text-slate-400">
-                      <pre className="whitespace-pre-wrap break-all">{JSON.stringify(project.urls, null, 2)}</pre>
+                <div className="mt-4 space-y-4 text-sm text-slate-300">
+                  {project.projectType === 'reframe' && (
+                    <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-4">
+                      <h3 className="text-base font-semibold text-slate-100">Reframed video</h3>
+                      {project.urls?.videoFile ? (
+                        <p className="mt-2 text-sm text-slate-300">
+                          <a
+                            href={String(project.urls.videoFile)}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="text-brand-300 underline"
+                          >
+                            Download reframed video
+                          </a>
+                        </p>
+                      ) : (
+                        <p className="mt-2 text-slate-400">
+                          Reframed asset will appear here once available.
+                        </p>
+                      )}
                     </div>
+                  )}
+
+                  {project.projectType === 'dubbing' && (
+                    <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-4">
+                      <h3 className="text-base font-semibold text-slate-100">Dubbed audio/video</h3>
+                      <ul className="mt-2 space-y-2 text-slate-300">
+                        {project.urls && Object.entries(project.urls).length > 0 ? (
+                          Object.entries(project.urls).map(([key, value]) =>
+                            value ? (
+                              <li key={key} className="text-xs">
+                                <span className="font-semibold text-slate-200">{key}:</span>{' '}
+                                <a
+                                  href={value}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="break-all text-brand-300 underline"
+                                >
+                                  {value}
+                                </a>
+                              </li>
+                            ) : null
+                          )
+                        ) : (
+                          <li className="text-slate-400">
+                            Dubbed assets will appear here once processing completes.
+                          </li>
+                        )}
+                      </ul>
+                    </div>
+                  )}
+
+                  {project.projectType === 'captions' && (
+                    <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-4">
+                      <h3 className="text-base font-semibold text-slate-100">Caption assets</h3>
+                      {project.urls && Object.entries(project.urls).length > 0 ? (
+                        <ul className="mt-2 space-y-2 text-slate-300">
+                          {Object.entries(project.urls).map(([key, value]) =>
+                            value ? (
+                              <li key={key} className="text-xs">
+                                <span className="font-semibold text-slate-200">{key}:</span>{' '}
+                                <a
+                                  href={value}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="break-all text-brand-300 underline"
+                                >
+                                  {value}
+                                </a>
+                              </li>
+                            ) : null
+                          )}
+                        </ul>
+                      ) : (
+                        <p className="mt-2 text-slate-400">
+                          Caption files are not yet available. They will surface here when the API delivers
+                          asset URLs.
+                        </p>
+                      )}
+                    </div>
+                  )}
+
+                  {project.projectType !== 'clipping' && (!project.urls || Object.values(project.urls).every((value) => !value)) && (
+                    <p className="text-slate-400">
+                      Outputs for this project type will surface automatically as soon as the REAP API returns
+                      asset URLs.
+                    </p>
                   )}
                 </div>
               )}

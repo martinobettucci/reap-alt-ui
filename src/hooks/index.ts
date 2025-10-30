@@ -7,4 +7,5 @@ export {
   useProjectClipsQuery,
   getProjectStatusBadge
 } from './queries/projects';
+export { usePresetsQuery, usePresetFavorites, filterPresets } from './queries/presets';
 export { useNotify } from './useNotify';

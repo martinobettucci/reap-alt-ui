@@ -39,7 +39,7 @@ export interface ProjectDetails extends ProjectSummary {
   translateTranscription: boolean | null;
   translationLanguages: string[] | null;
   metadata: Record<string, unknown> | null;
-  urls: Record<string, unknown> | null;
+  urls: Record<string, string | null> | null;
   sourceVideo?: string | null;
   videoFile?: string | null;
 }
