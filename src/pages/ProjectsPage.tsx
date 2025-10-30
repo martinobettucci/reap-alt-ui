@@ -1,8 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useOutletContext } from 'react-router-dom';
 import { Button, RequireApiKey } from '../components';
-import { useProjectsQuery, getProjectStatusBadge, useNotify } from '../hooks';
-import { ProjectStatus, ProjectType } from '../types';
+import { useProjectsQuery, getProjectStatusBadge, useNotify, useUserProjectsStore } from '../hooks';
+import { upsertUserProject } from '../storage/sessionProjectsStore';
+import { ProjectStatus, ProjectType, ProjectSummary } from '../types';
 
 interface LayoutOutletContext {
   openApiModal: () => void;
@@ -45,7 +46,7 @@ const formatTimestamp = (unixSeconds: number) => {
 const ProjectsPage: React.FC = () => {
   const { openApiModal } = useOutletContext<LayoutOutletContext>();
   const navigate = useNavigate();
-  const { error: notifyError } = useNotify();
+  const { success: notifySuccess, error: notifyError } = useNotify();
   const lastErrorRef = useRef<unknown>(null);
 
   const [page, setPage] = useState(1);
@@ -53,15 +54,53 @@ const ProjectsPage: React.FC = () => {
   const [status, setStatus] = useState<ProjectStatus | 'all'>('all');
   const [type, setType] = useState<ProjectType | 'all'>('all');
   const [search, setSearch] = useState('');
+  const [showMineOnly, setShowMineOnly] = useState(false);
+  const [quickSelectId, setQuickSelectId] = useState('');
 
   const projectsQuery = useProjectsQuery({ page, pageSize, status, type, search: search.trim() });
+  const userProjectsStore = useUserProjectsStore();
 
   const totalPages = projectsQuery.data?.data.totalPages ?? 1;
-  const projects = projectsQuery.data?.data.projects ?? [];
+  const projects = projectsQuery.projects;
+
+  const handleClaimProject = (event: React.MouseEvent, project: ProjectSummary) => {
+    event.stopPropagation();
+    void upsertUserProject({
+      id: project.id,
+      title: project.title ?? project.id,
+      projectType: project.projectType,
+      createdAt: project.createdAt,
+      savedAt: Date.now()
+    })
+      .then(() => {
+        notifySuccess('Project claimed', 'This project is now tracked in your browser.');
+        setQuickSelectId(project.id);
+      })
+      .catch((error) => {
+        const message = error instanceof Error ? error.message : 'Unable to claim project.';
+        notifyError('Failed to claim project', message);
+      });
+  };
+
+  const displayedProjects = useMemo(() => {
+    if (!showMineOnly) {
+      return projects;
+    }
+    return projects.filter((project) => userProjectsStore.ids.includes(project.id));
+  }, [projects, showMineOnly, userProjectsStore.ids]);
 
   const emptyStateMessage = useMemo(() => {
     if (projectsQuery.isFetching) {
       return 'Loading projects…';
+    }
+
+    if (showMineOnly) {
+      if (userProjectsStore.isReady && userProjectsStore.ids.length === 0) {
+        return 'No projects have been created from this browser yet.';
+      }
+      if (displayedProjects.length === 0) {
+        return 'No projects created from this browser match the current filters.';
+      }
     }
 
     if (search) {
@@ -73,7 +112,16 @@ const ProjectsPage: React.FC = () => {
     }
 
     return 'No projects created yet. Kick off a project from the Create section.';
-  }, [projectsQuery.isFetching, search, status, type]);
+  }, [
+    projectsQuery.isFetching,
+    search,
+    status,
+    type,
+    showMineOnly,
+    displayedProjects.length,
+    userProjectsStore.isReady,
+    userProjectsStore.ids
+  ]);
 
   useEffect(() => {
     if (projectsQuery.isError && projectsQuery.error !== lastErrorRef.current) {
@@ -113,11 +161,11 @@ const ProjectsPage: React.FC = () => {
       <RequireApiKey onRequestKey={openApiModal}>
         <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
           <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-            <div className="flex flex-wrap items-center gap-3">
-              <label className="flex items-center gap-2 text-sm text-slate-300">
-                Status
-                <select
-                  className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:border-brand-500 focus:outline-none"
+          <div className="flex flex-wrap items-center gap-3">
+            <label className="flex items-center gap-2 text-sm text-slate-300">
+              Status
+              <select
+                className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:border-brand-500 focus:outline-none"
                   value={status}
                   onChange={(event) => {
                     setStatus(event.target.value as ProjectStatus | 'all');
@@ -165,6 +213,42 @@ const ProjectsPage: React.FC = () => {
                   ))}
                 </select>
               </label>
+              <label className="flex items-center gap-2 text-sm text-slate-300">
+                <input
+                  type="checkbox"
+                  className="size-4 rounded border border-slate-600 bg-slate-900 text-brand-500 focus:ring-brand-500"
+                  checked={showMineOnly}
+                  onChange={(event) => {
+                    setShowMineOnly(event.target.checked);
+                    setPage(1);
+                  }}
+                  disabled={!userProjectsStore.isReady}
+                />
+                Only my projects
+              </label>
+              {userProjectsStore.projects.length > 0 && (
+                <label className="flex items-center gap-2 text-sm text-slate-300">
+                  Jump to my project
+                  <select
+                    className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:border-brand-500 focus:outline-none"
+                    value={quickSelectId}
+                    onChange={(event) => {
+                      const value = event.target.value;
+                      setQuickSelectId(value);
+                      if (value) {
+                        navigate(`/projects/${value}`);
+                      }
+                    }}
+                  >
+                    <option value="">Select project</option>
+                    {userProjectsStore.projects.map((project) => (
+                      <option key={project.id} value={project.id}>
+                        {project.title ?? project.id}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
             </div>
             <div className="flex flex-wrap items-center gap-3">
               <input
@@ -245,9 +329,16 @@ const ProjectsPage: React.FC = () => {
                       {emptyStateMessage}
                     </td>
                   </tr>
+                ) : displayedProjects.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="px-4 py-12 text-center text-sm text-slate-400">
+                      {emptyStateMessage}
+                    </td>
+                  </tr>
                 ) : (
-                  projects.map((project) => {
+                  displayedProjects.map((project) => {
                     const statusBadge = getProjectStatusBadge(project.status);
+                    const isMine = userProjectsStore.ids.includes(project.id);
                     return (
                       <tr
                         key={project.id}
@@ -256,7 +347,14 @@ const ProjectsPage: React.FC = () => {
                       >
                         <td className="max-w-sm truncate px-4 py-3 font-medium text-slate-100">
                           <div className="flex flex-col">
-                            <span>{project.title}</span>
+                            <span className="flex items-center gap-2">
+                              <span>{project.title || 'Untitled project'}</span>
+                              {isMine && (
+                                <span className="inline-flex items-center rounded-full border border-emerald-500/40 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-emerald-200">
+                                  Mine
+                                </span>
+                              )}
+                            </span>
                             <span className="text-xs text-slate-500">{project.id}</span>
                           </div>
                         </td>
@@ -277,16 +375,27 @@ const ProjectsPage: React.FC = () => {
                           {formatTimestamp(project.updatedAt)}
                         </td>
                         <td className="px-4 py-3 text-sm text-slate-300">
-                          <Button
-                            variant="ghost"
-                            className="px-3"
-                            onClick={(event) => {
-                              event.stopPropagation();
-                              navigate(`/projects/${project.id}`);
-                            }}
-                          >
-                            View details
-                          </Button>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <Button
+                              variant="ghost"
+                              className="px-3"
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                navigate(`/projects/${project.id}`);
+                              }}
+                            >
+                              View details
+                            </Button>
+                            {!isMine && (
+                              <Button
+                                variant="ghost"
+                                className="px-3"
+                                onClick={(event) => handleClaimProject(event, project)}
+                              >
+                                Claim as mine
+                              </Button>
+                            )}
+                          </div>
                         </td>
                       </tr>
                     );

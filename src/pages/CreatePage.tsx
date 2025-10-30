@@ -5,6 +5,8 @@ import Button from '../components/common/Button';
 import ClipsForm from './create/ClipsForm';
 import ReframeForm from './create/ReframeForm';
 import DubbingForm from './create/DubbingForm';
+import PreferencesForm from './create/PreferencesForm';
+import { useUserPreferences } from '../hooks';
 
 interface LayoutOutletContext {
   openApiModal: () => void;
@@ -12,7 +14,9 @@ interface LayoutOutletContext {
 
 const CreatePage: React.FC = () => {
   const { openApiModal } = useOutletContext<LayoutOutletContext>();
-  const [activeTab, setActiveTab] = useState<'clips' | 'reframe' | 'dubbing'>('clips');
+  const [activeTab, setActiveTab] = useState<'clips' | 'reframe' | 'dubbing' | 'settings'>('clips');
+  const { preferences } = useUserPreferences();
+  const preferencesKey = preferences.updatedAt;
 
   return (
     <div className="space-y-6">
@@ -43,6 +47,12 @@ const CreatePage: React.FC = () => {
             >
               Dubbing
             </Button>
+            <Button
+              variant={activeTab === 'settings' ? 'primary' : 'ghost'}
+              onClick={() => setActiveTab('settings')}
+            >
+              Settings
+            </Button>
           </div>
 
           <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-6 shadow-sm">
@@ -54,7 +64,7 @@ const CreatePage: React.FC = () => {
                     Generate viral-ready clips from uploads or YouTube links. Configure captions, reframing, and more.
                   </p>
                 </header>
-                <ClipsForm />
+                <ClipsForm key={`clips-${preferencesKey}`} preferences={preferences} />
               </div>
             )}
             {activeTab === 'reframe' && (
@@ -65,7 +75,7 @@ const CreatePage: React.FC = () => {
                     Transform landscape content into portrait or square formats with intelligent framing.
                   </p>
                 </header>
-                <ReframeForm />
+                <ReframeForm key={`reframe-${preferencesKey}`} preferences={preferences} />
               </div>
             )}
             {activeTab === 'dubbing' && (
@@ -76,7 +86,18 @@ const CreatePage: React.FC = () => {
                     Localize your content with AI-powered dubbing in multiple languages.
                   </p>
                 </header>
-                <DubbingForm />
+                <DubbingForm key={`dubbing-${preferencesKey}`} preferences={preferences} />
+              </div>
+            )}
+            {activeTab === 'settings' && (
+              <div className="space-y-4">
+                <header>
+                  <h3 className="text-lg font-semibold text-slate-100">Creation defaults</h3>
+                  <p className="mt-1 text-sm text-slate-400">
+                    Choose the defaults we pre-fill when you start new clip, reframe, or dubbing projects.
+                  </p>
+                </header>
+                <PreferencesForm />
               </div>
             )}
           </div>

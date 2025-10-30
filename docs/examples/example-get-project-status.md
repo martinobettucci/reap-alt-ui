@@ -49,3 +49,12 @@ try {
   "dubbing": {}
 }
 ```
+
+```json
+{
+  "projectId": "6901c7bffba66157e4c618b5",
+  "projectType": "clipping",
+  "source": "Upload",
+  "status": "completed"
+}
+```

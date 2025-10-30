@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { useMemo } from 'react';
 import { useApiClient } from '../useApiClient';
 import { ApiResponse } from '../../api';
 import {
@@ -8,6 +9,7 @@ import {
   ProjectStatus,
   ProjectStatusResponse,
   ProjectType,
+  ProjectSummary,
   ProjectsResponse
 } from '../../types';
 
@@ -41,10 +43,41 @@ const buildProjectsQueryString = (options: UseProjectsQueryOptions) => {
   return params.toString();
 };
 
+const filterProjects = (
+  projects: ProjectSummary[],
+  status: ProjectStatus | 'all' | undefined,
+  type: ProjectType | 'all' | undefined,
+  search: string | undefined
+) => {
+  const normalizedStatus = status ?? 'all';
+  const normalizedType = type ?? 'all';
+  const normalizedSearch = search?.trim().toLowerCase() ?? '';
+
+  return projects.filter((project) => {
+    if (normalizedStatus !== 'all' && project.status !== normalizedStatus) {
+      return false;
+    }
+
+    if (normalizedType !== 'all' && project.projectType !== normalizedType) {
+      return false;
+    }
+
+    if (normalizedSearch) {
+      const titleMatch = project.title?.toLowerCase().includes(normalizedSearch);
+      const idMatch = project.id.toLowerCase().includes(normalizedSearch);
+      if (!titleMatch && !idMatch) {
+        return false;
+      }
+    }
+
+    return true;
+  });
+};
+
 export const useProjectsQuery = (options: UseProjectsQueryOptions) => {
   const { client, apiKey } = useApiClient();
 
-  return useQuery({
+  const queryResult = useQuery({
     queryKey: [
       'projects',
       options.page,
@@ -74,6 +107,17 @@ export const useProjectsQuery = (options: UseProjectsQueryOptions) => {
     },
     refetchIntervalInBackground: Boolean(options.refetchIntervalMs)
   });
+
+  const projects = queryResult.data?.data.projects ?? [];
+  const filteredProjects = useMemo(
+    () => filterProjects(projects, options.status, options.type, options.search),
+    [projects, options.status, options.type, options.search]
+  );
+
+  return {
+    ...queryResult,
+    projects: filteredProjects
+  };
 };
 
 export const useProjectDetailsQuery = (projectId: string | null) => {

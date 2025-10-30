@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef } from 'react';
+import React, { useEffect, useMemo, useRef, useCallback } from 'react';
 import { useNavigate, useOutletContext, useParams } from 'react-router-dom';
 import { Button, RequireApiKey } from '../components';
 import {
@@ -8,7 +8,7 @@ import {
   useProjectStatusPolling,
   useNotify
 } from '../hooks';
-import { ProjectClip, ProjectStatus } from '../types';
+import { ProjectClip, ProjectDetails, ProjectStatus } from '../types';
 
 interface LayoutOutletContext {
   openApiModal: () => void;
@@ -31,13 +31,169 @@ const formatDuration = (seconds: number | null) => {
 };
 
 const clipsGridColumns = 'grid gap-4 md:grid-cols-2 xl:grid-cols-3';
+const assetActionButtonClasses =
+  'inline-flex items-center justify-center rounded-lg border border-slate-700 px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:bg-slate-800/60 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:ring-offset-2 focus:ring-offset-slate-950 disabled:cursor-not-allowed disabled:opacity-60';
+
+const excludedAssetKeys = new Set(['thumbnail', 'sourceVideo']);
+
+const inferFileExtension = (url: string) => {
+  try {
+    const withoutQuery = url.split('?')[0];
+    const segments = withoutQuery.split('.');
+    const extension = segments.pop();
+    if (!extension || extension.length > 5) {
+      return null;
+    }
+    return extension.toLowerCase();
+  } catch {
+    return null;
+  }
+};
+
+const toTitleCase = (value: string) =>
+  value
+    .split(/[_-]/)
+    .filter(Boolean)
+    .map((segment) => segment.charAt(0).toUpperCase() + segment.slice(1))
+    .join(' ');
+
+const buildCaptionAssets = (project: ProjectDetails | undefined) => {
+  if (!project?.urls) {
+    return [];
+  }
+
+  return Object.entries(project.urls)
+    .filter(([key, value]) => {
+      if (!value || excludedAssetKeys.has(key)) {
+        return false;
+      }
+      const extension = inferFileExtension(String(value));
+      return (
+        (key.toLowerCase().includes('caption') ||
+          key.toLowerCase().includes('subtitle') ||
+          key.toLowerCase().includes('transcript') ||
+          extension === 'srt' ||
+          extension === 'vtt') &&
+        Boolean(extension)
+      );
+    })
+    .map(([key, value]) => {
+      const extension = inferFileExtension(String(value)) ?? 'file';
+      return {
+        key,
+        url: String(value),
+        format: extension.toUpperCase(),
+        label: toTitleCase(key)
+      };
+    });
+};
+
+const getLanguageName = (code: string) => {
+  try {
+    const displayNames = new Intl.DisplayNames(['en'], { type: 'language' });
+    return displayNames.of(code);
+  } catch {
+    return undefined;
+  }
+};
+
+const inferLanguageFromKey = (key: string, project: ProjectDetails | undefined) => {
+  const lowerKey = key.toLowerCase();
+
+  const potentialMatches = new Set<string>();
+  if (project?.dubbingLanguage) {
+    potentialMatches.add(project.dubbingLanguage.toLowerCase());
+  }
+  project?.translationLanguages?.forEach((language) => potentialMatches.add(language.toLowerCase()));
+
+  for (const match of potentialMatches) {
+    if (lowerKey.includes(match)) {
+      return match;
+    }
+  }
+
+  const parts = lowerKey.split(/[_-]/);
+  const lastPart = parts[parts.length - 1];
+  if (lastPart && lastPart.length >= 2 && lastPart.length <= 5) {
+    return lastPart;
+  }
+
+  return undefined;
+};
+
+const buildDubbingAssets = (project: ProjectDetails | undefined) => {
+  if (!project?.urls) {
+    return [];
+  }
+
+  return Object.entries(project.urls)
+    .filter(([key, value]) => {
+      if (!value || excludedAssetKeys.has(key)) {
+        return false;
+      }
+      const lowerKey = key.toLowerCase();
+      return (
+        lowerKey.includes('dub') ||
+        lowerKey.includes('audio') ||
+        lowerKey.includes('voice') ||
+        project.projectType === 'dubbing'
+      );
+    })
+    .map(([key, value]) => {
+      const inferredLanguage = inferLanguageFromKey(key, project);
+      const languageLabel = inferredLanguage
+        ? getLanguageName(inferredLanguage) ?? inferredLanguage.toUpperCase()
+        : null;
+
+      return {
+        key,
+        url: String(value),
+        languageLabel,
+        label: languageLabel ? `${languageLabel}` : toTitleCase(key)
+      };
+    });
+};
+
+const buildOtherAssets = (project: ProjectDetails | undefined) => {
+  if (!project?.urls) {
+    return [];
+  }
+
+  return Object.entries(project.urls)
+    .filter(([key, value]) => {
+      if (!value || excludedAssetKeys.has(key)) {
+        return false;
+      }
+      const lowerKey = key.toLowerCase();
+      if (project?.projectType === 'dubbing') {
+        return false;
+      }
+
+      return !(
+        lowerKey.includes('dub') ||
+        lowerKey.includes('audio') ||
+        lowerKey.includes('voice') ||
+        lowerKey.includes('caption') ||
+        lowerKey.includes('subtitle') ||
+        lowerKey.includes('transcript')
+      );
+    })
+    .map(([key, value]) => ({
+      key,
+      url: String(value),
+      label: toTitleCase(key)
+    }));
+};
 
 const ProjectDetailPage: React.FC = () => {
   const { projectId } = useParams<{ projectId: string }>();
   const { openApiModal } = useOutletContext<LayoutOutletContext>();
   const navigate = useNavigate();
-  const { success, error: notifyError } = useNotify();
+  const { success: notifySuccess, error: notifyError, info: notifyInfo } = useNotify();
   const previousStatusRef = useRef<ProjectStatus | undefined>(undefined);
+  const pollTimeoutRef = useRef<number | null>(null);
+  const pollStepRef = useRef(0);
+  const clipsRefetchedRef = useRef(false);
 
   const detailsQuery = useProjectDetailsQuery(projectId ?? null);
   const statusQuery = useProjectStatusPolling(projectId ?? null, {
@@ -47,6 +203,9 @@ const ProjectDetailPage: React.FC = () => {
   const project = detailsQuery.data?.data;
   const currentStatus = statusQuery.data?.data.status ?? project?.status;
   const statusBadge = getProjectStatusBadge(currentStatus);
+  const captionAssets = useMemo(() => buildCaptionAssets(project), [project]);
+  const dubbingAssets = useMemo(() => buildDubbingAssets(project), [project]);
+  const otherAssets = useMemo(() => buildOtherAssets(project), [project]);
 
   const shouldLoadClips = useMemo(() => {
     if (!project) {
@@ -64,6 +223,54 @@ const ProjectDetailPage: React.FC = () => {
     page: 1,
     pageSize: 20
   });
+  const clipAssetLinks = useMemo(() => {
+    const clips = clipsQuery.data?.data?.clips ?? [];
+    return clips
+      .filter((clip) => Boolean(clip.clipUrl))
+      .map((clip) => ({
+        id: clip.id,
+        label: clip.title ?? 'Clip',
+        url: clip.clipUrl
+      }));
+  }, [clipsQuery.data]);
+  const allAssetLinks = useMemo(() => {
+    const linkSet = new Set<string>();
+    const addLink = (url: string) => {
+      if (url) {
+        linkSet.add(url);
+      }
+    };
+
+    captionAssets.forEach((asset) => addLink(asset.url));
+    dubbingAssets.forEach((asset) => addLink(asset.url));
+    otherAssets.forEach((asset) => addLink(asset.url));
+    clipAssetLinks.forEach((asset) => addLink(asset.url));
+
+    return Array.from(linkSet.values());
+  }, [captionAssets, dubbingAssets, otherAssets, clipAssetLinks]);
+  const reframeAsset = useMemo(() => {
+    if (project?.projectType !== 'reframe') {
+      return null;
+    }
+    const url = project.urls?.videoFile;
+    if (!url) {
+      return null;
+    }
+    return {
+      key: 'videoFile',
+      url: String(url),
+      label: 'Reframed video'
+    };
+  }, [project]);
+  const additionalAssets = useMemo(() => {
+    if (!project) {
+      return otherAssets;
+    }
+    if (project.projectType === 'reframe') {
+      return otherAssets.filter((asset) => asset.key !== 'videoFile');
+    }
+    return otherAssets;
+  }, [otherAssets, project]);
 
   useEffect(() => {
     if (!currentStatus) {
@@ -71,18 +278,85 @@ const ProjectDetailPage: React.FC = () => {
     }
 
     const previous = previousStatusRef.current;
-    if (previous && previous === currentStatus) {
+    if (!previous || previous !== currentStatus) {
+      previousStatusRef.current = currentStatus;
+
+      if (currentStatus === 'completed') {
+        notifySuccess('Project completed', 'Outputs are ready to review.');
+      } else if (currentStatus === 'failed') {
+        notifyError('Project failed', 'Review configuration and try again.');
+      }
+    }
+  }, [currentStatus, notifySuccess, notifyError]);
+
+  useEffect(() => {
+    if (!projectId) {
       return;
     }
 
-    previousStatusRef.current = currentStatus;
-
-    if (currentStatus === 'completed') {
-      success('Project completed', 'Outputs are ready to review.');
-    } else if (currentStatus === 'failed') {
-      notifyError('Project failed', 'Review configuration and try again.');
+    if (pollTimeoutRef.current) {
+      window.clearTimeout(pollTimeoutRef.current);
+      pollTimeoutRef.current = null;
     }
-  }, [currentStatus, success, notifyError]);
+
+    const terminalStatuses: ProjectStatus[] = ['completed', 'failed', 'cancelled'];
+
+    if (!currentStatus || terminalStatuses.includes(currentStatus)) {
+      pollStepRef.current = 0;
+      return;
+    }
+
+    const intervals = [5000, 15000, 30000, 60000];
+    const interval = intervals[Math.min(pollStepRef.current, intervals.length - 1)];
+
+    pollTimeoutRef.current = window.setTimeout(() => {
+      statusQuery.refetch();
+      pollStepRef.current = Math.min(pollStepRef.current + 1, intervals.length - 1);
+    }, interval);
+
+    return () => {
+      if (pollTimeoutRef.current) {
+        window.clearTimeout(pollTimeoutRef.current);
+        pollTimeoutRef.current = null;
+      }
+    };
+  }, [projectId, currentStatus, statusQuery.refetch]);
+
+  useEffect(() => {
+    if (currentStatus === 'completed' && shouldLoadClips && !clipsRefetchedRef.current) {
+      clipsQuery.refetch();
+      clipsRefetchedRef.current = true;
+    }
+    if (currentStatus && currentStatus !== 'completed') {
+      clipsRefetchedRef.current = false;
+    }
+  }, [currentStatus, shouldLoadClips, clipsQuery.refetch]);
+  const handleCopyLink = useCallback(
+    async (url: string) => {
+      try {
+        await navigator.clipboard.writeText(url);
+        notifySuccess('Link copied', 'Share the asset URL with collaborators.');
+      } catch (error) {
+        console.error('Failed to copy asset link', error);
+        notifyError('Copy failed', 'Unable to copy asset link. Try again or copy manually.');
+      }
+    },
+    [notifySuccess, notifyError]
+  );
+  const handleCopyAllAssets = useCallback(async () => {
+    if (allAssetLinks.length === 0) {
+      notifyInfo('No asset links available', 'Assets will appear once processing completes.');
+      return;
+    }
+
+    try {
+      await navigator.clipboard.writeText(allAssetLinks.join('\n'));
+      notifySuccess('Asset links copied', 'All available asset URLs are ready to share.');
+    } catch (error) {
+      console.error('Failed to copy asset links', error);
+      notifyError('Copy failed', 'Unable to copy asset links. Try again or copy manually.');
+    }
+  }, [allAssetLinks, notifyError, notifyInfo, notifySuccess]);
 
   const renderClips = (clips: ProjectClip[]) => {
     if (clips.length === 0) {
@@ -123,6 +397,40 @@ const ProjectDetailPage: React.FC = () => {
               <p>
                 <span className="font-semibold text-slate-300">Topic:</span> {clip.topic ?? '—'}
               </p>
+            </div>
+            <div className="mt-4 flex flex-wrap items-center gap-2">
+              {clip.clipUrl ? (
+                <a
+                  href={clip.clipUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className={assetActionButtonClasses}
+                >
+                  Download
+                </a>
+              ) : (
+                <button
+                  type="button"
+                  className={assetActionButtonClasses}
+                  disabled
+                  title="Asset pending completion"
+                >
+                  Download
+                </button>
+              )}
+              <button
+                type="button"
+                className={assetActionButtonClasses}
+                onClick={() => {
+                  if (clip.clipUrl) {
+                    handleCopyLink(clip.clipUrl);
+                  }
+                }}
+                disabled={!clip.clipUrl}
+                title={!clip.clipUrl ? 'Asset pending completion' : undefined}
+              >
+                Copy link
+              </button>
             </div>
           </div>
         ))}
@@ -256,11 +564,26 @@ const ProjectDetailPage: React.FC = () => {
             </section>
 
             <section className="rounded-2xl border border-slate-800 bg-slate-900/60 p-5">
-              <div className="flex items-center justify-between">
-                <h2 className="text-lg font-semibold text-slate-100">Outputs</h2>
-                {clipsQuery.isFetching && shouldLoadClips && (
-                  <span className="text-xs text-amber-300">Fetching clips…</span>
-                )}
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <h2 className="text-lg font-semibold text-slate-100">Outputs</h2>
+                  <p className="text-xs text-slate-500">
+                    Download or copy asset links generated by this project.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    variant="ghost"
+                    onClick={handleCopyAllAssets}
+                    disabled={allAssetLinks.length === 0}
+                    title={allAssetLinks.length === 0 ? 'Assets pending completion' : undefined}
+                  >
+                    Copy all asset links
+                  </Button>
+                  {clipsQuery.isFetching && shouldLoadClips && (
+                    <span className="text-xs text-amber-300">Fetching clips…</span>
+                  )}
+                </div>
               </div>
               {project.projectType === 'clipping' ? (
                 clipsQuery.isError ? (
@@ -288,76 +611,159 @@ const ProjectDetailPage: React.FC = () => {
                 <div className="mt-4 space-y-4 text-sm text-slate-300">
                   {project.projectType === 'reframe' && (
                     <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-4">
-                      <h3 className="text-base font-semibold text-slate-100">Reframed video</h3>
-                      {project.urls?.videoFile ? (
-                        <p className="mt-2 text-sm text-slate-300">
-                          <a
-                            href={String(project.urls.videoFile)}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="text-brand-300 underline"
-                          >
-                            Download reframed video
-                          </a>
-                        </p>
-                      ) : (
-                        <p className="mt-2 text-slate-400">
-                          Reframed asset will appear here once available.
-                        </p>
-                      )}
+                      <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+                        <div>
+                          <h3 className="text-base font-semibold text-slate-100">Reframed video</h3>
+                          <p className="mt-1 text-xs text-slate-500">
+                            Orientation: {project.exportOrientation ?? '—'} · Resolution:{' '}
+                            {project.exportResolution ? `${project.exportResolution}p` : '—'}
+                          </p>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          {reframeAsset ? (
+                            <>
+                              <a
+                                href={reframeAsset.url}
+                                target="_blank"
+                                rel="noreferrer"
+                                className={assetActionButtonClasses}
+                              >
+                                Download
+                              </a>
+                              <button
+                                type="button"
+                                className={assetActionButtonClasses}
+                                onClick={() => handleCopyLink(reframeAsset.url)}
+                              >
+                                Copy link
+                              </button>
+                            </>
+                          ) : (
+                            <>
+                              <button
+                                type="button"
+                                className={assetActionButtonClasses}
+                                disabled
+                                title="Asset pending completion"
+                              >
+                                Download
+                              </button>
+                              <button
+                                type="button"
+                                className={assetActionButtonClasses}
+                                disabled
+                                title="Asset pending completion"
+                              >
+                                Copy link
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      </div>
                     </div>
                   )}
 
                   {project.projectType === 'dubbing' && (
                     <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-4">
-                      <h3 className="text-base font-semibold text-slate-100">Dubbed audio/video</h3>
-                      <ul className="mt-2 space-y-2 text-slate-300">
-                        {project.urls && Object.entries(project.urls).length > 0 ? (
-                          Object.entries(project.urls).map(([key, value]) =>
-                            value ? (
-                              <li key={key} className="text-xs">
-                                <span className="font-semibold text-slate-200">{key}:</span>{' '}
-                                <a
-                                  href={value}
-                                  target="_blank"
-                                  rel="noreferrer"
-                                  className="break-all text-brand-300 underline"
-                                >
-                                  {value}
-                                </a>
-                              </li>
-                            ) : null
-                          )
-                        ) : (
-                          <li className="text-slate-400">
-                            Dubbed assets will appear here once processing completes.
-                          </li>
-                        )}
-                      </ul>
+                      <h3 className="text-base font-semibold text-slate-100">Dubbed tracks</h3>
+                      {dubbingAssets.length > 0 ? (
+                        <ul className="mt-3 space-y-3">
+                          {dubbingAssets.map((asset) => (
+                            <li
+                              key={asset.key}
+                              className="flex flex-col gap-2 rounded-lg border border-slate-800 bg-slate-950/40 p-3"
+                            >
+                              <div className="flex items-start justify-between gap-3">
+                                <div>
+                                  <p className="text-sm font-semibold text-slate-100">
+                                    {asset.label}
+                                  </p>
+                                  <p className="mt-1 break-all text-xs text-slate-500">
+                                    {asset.url}
+                                  </p>
+                                </div>
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <a
+                                    href={asset.url}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className={assetActionButtonClasses}
+                                  >
+                                    Download
+                                  </a>
+                                  <button
+                                    type="button"
+                                    className={assetActionButtonClasses}
+                                    onClick={() => handleCopyLink(asset.url)}
+                                  >
+                                    Copy link
+                                  </button>
+                                </div>
+                              </div>
+                            </li>
+                          ))}
+                        </ul>
+                      ) : (
+                        <p className="mt-2 text-slate-400">
+                          Dubbed assets will appear here once processing completes.
+                        </p>
+                      )}
                     </div>
                   )}
 
                   {project.projectType === 'captions' && (
                     <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-4">
-                      <h3 className="text-base font-semibold text-slate-100">Caption assets</h3>
-                      {project.urls && Object.entries(project.urls).length > 0 ? (
-                        <ul className="mt-2 space-y-2 text-slate-300">
-                          {Object.entries(project.urls).map(([key, value]) =>
-                            value ? (
-                              <li key={key} className="text-xs">
-                                <span className="font-semibold text-slate-200">{key}:</span>{' '}
-                                <a
-                                  href={value}
-                                  target="_blank"
-                                  rel="noreferrer"
-                                  className="break-all text-brand-300 underline"
-                                >
-                                  {value}
-                                </a>
-                              </li>
-                            ) : null
-                          )}
-                        </ul>
+                      <h3 className="text-base font-semibold text-slate-100">Caption files</h3>
+                      {captionAssets.length > 0 ? (
+                        <div className="mt-3 overflow-x-auto">
+                          <table className="min-w-full divide-y divide-slate-800 text-xs">
+                            <thead>
+                              <tr className="text-left text-slate-400">
+                                <th className="px-3 py-2 font-medium">Format</th>
+                                <th className="px-3 py-2 font-medium">File</th>
+                                <th className="px-3 py-2 font-medium">Actions</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-800 text-slate-200">
+                              {captionAssets.map((asset) => (
+                                <tr key={asset.key}>
+                                  <td className="px-3 py-2 font-semibold text-slate-100">
+                                    {asset.format}
+                                  </td>
+                                  <td className="px-3 py-2">
+                                    <a
+                                      href={asset.url}
+                                      target="_blank"
+                                      rel="noreferrer"
+                                      className="break-all text-brand-300 underline"
+                                    >
+                                      {asset.label}
+                                    </a>
+                                  </td>
+                                  <td className="px-3 py-2">
+                                    <div className="flex flex-wrap items-center gap-2">
+                                      <a
+                                        href={asset.url}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                        className={assetActionButtonClasses}
+                                      >
+                                        Download
+                                      </a>
+                                      <button
+                                        type="button"
+                                        className={assetActionButtonClasses}
+                                        onClick={() => handleCopyLink(asset.url)}
+                                      >
+                                        Copy link
+                                      </button>
+                                    </div>
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
                       ) : (
                         <p className="mt-2 text-slate-400">
                           Caption files are not yet available. They will surface here when the API delivers
@@ -367,7 +773,45 @@ const ProjectDetailPage: React.FC = () => {
                     </div>
                   )}
 
-                  {project.projectType !== 'clipping' && (!project.urls || Object.values(project.urls).every((value) => !value)) && (
+                  {additionalAssets.length > 0 && (
+                    <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-4">
+                      <h3 className="text-base font-semibold text-slate-100">Additional assets</h3>
+                      <ul className="mt-3 space-y-2 text-xs text-slate-300">
+                        {additionalAssets.map((asset) => (
+                          <li
+                            key={asset.key}
+                            className="flex flex-col gap-2 rounded-lg border border-slate-800 bg-slate-950/40 p-3"
+                          >
+                            <div className="flex items-start justify-between gap-3">
+                              <div>
+                                <p className="text-sm font-semibold text-slate-100">{asset.label}</p>
+                                <p className="mt-1 break-all text-xs text-slate-500">{asset.url}</p>
+                              </div>
+                              <div className="flex flex-wrap items-center gap-2">
+                                <a
+                                  href={asset.url}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className={assetActionButtonClasses}
+                                >
+                                  Download
+                                </a>
+                                <button
+                                  type="button"
+                                  className={assetActionButtonClasses}
+                                  onClick={() => handleCopyLink(asset.url)}
+                                >
+                                  Copy link
+                                </button>
+                              </div>
+                            </div>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+
+                  {allAssetLinks.length === 0 && (
                     <p className="text-slate-400">
                       Outputs for this project type will surface automatically as soon as the REAP API returns
                       asset URLs.

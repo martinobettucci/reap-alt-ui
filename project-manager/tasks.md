@@ -19,13 +19,18 @@ _Last updated: 2025-10-30_
 - [x] Documented open API questions and assumptions (`project-manager/open-questions.md`).
 - [x] Creation workflow scaffolding: manual form validation for clips, reframe, and dubbing with mutations, notifications, and navigation to project details.
 - [x] Monitoring plan drafted covering dashboard widgets, polling cadence, and status timeline strategy (`project-manager/monitoring-plan.md`).
+- [x] Dashboard widgets live: aggregated KPIs, recent activity feed, manual refresh, and rate-limit guard.
+- [x] Project detail polling now backs off exponentially, stops on terminal states, and refreshes clips once on completion.
+- [x] Result presentation plan drafted outlining dashboard/detail asset requirements (`project-manager/result-presentation-plan.md`).
+- [x] Implemented dashboard result cards (“Top Clips”, “Recent Assets”) with copy/download actions on dashboard.
+- [x] Enhanced project detail outputs with dedicated panels, copy-anywhere actions, and copy-all utility.
+- [x] Hooked dubbing creation form into `get-dubbing-languages` with API-backed selectors and graceful fallback.
+- [x] Added Create settings tab to persist preferred language, captions preset, export resolution, and orientation per session.
 
 ## In Progress
-- [x] Implemented dashboard widgets (counts, recent activity) using shared project query with rate-limit aware polling guard.
-- [ ] Enhance project detail polling backoff and single-shot clip refresh per monitoring plan.
+- [ ] Pending next focus.
 
 ## Pending / Next Up
-- [ ] Define result presentation for generated clips/dubbed outputs, including download links and virality score surfacing.
 - [ ] Document outstanding questions from docs/examples inconsistencies (e.g., extra fields in examples) to reconcile before implementation.
 
 ## Notes

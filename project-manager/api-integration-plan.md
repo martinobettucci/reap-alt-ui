@@ -31,9 +31,11 @@ _Drafted: 2025-10-30_
 
 ### Milestone 4 – Creation Workflows ⏳
 - [ ] Introduce shared form infrastructure (React Hook Form + Zod + reusable field components).
-- [ ] Build clips creation flow (mutually exclusive `uploadId`/`sourceUrl`, mutation + redirect).
-- [ ] Build reframe creation flow (orientation, auto-split toggle).
-- [ ] Build dubbing creation flow (language selectors, suggested pairs).
+- [x] Build clips creation flow (mutually exclusive `uploadId`/`sourceUrl`, mutation + redirect).
+- [x] Build reframe creation flow (orientation, auto-split toggle).
+- [x] Build dubbing creation flow (language selectors, suggested pairs).
+- [x] Wire `get-dubbing-languages` query into creation UI to power source/target selectors with API data.
+- [x] Added session-scoped creation preferences tab to drive default language/caption/resolution/orientation.
 - [ ] Persist creation defaults locally and document rate-limit-friendly submission patterns.
 
 ## Cross-Cutting Considerations

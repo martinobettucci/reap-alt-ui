@@ -1,7 +1,14 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Button from '../../components/common/Button';
-import { useCreateReframeMutation, useNotify, useUploadsQuery } from '../../hooks';
+import {
+  useCreateReframeMutation,
+  useNotify,
+  useUploadsQuery,
+  useVerifiedUploadsOptions
+} from '../../hooks';
+import { upsertUserProject } from '../../storage/sessionProjectsStore';
+import { UserPreferences, getDefaultUserPreferences } from '../../storage/preferencesStore';
 
 interface ReframeFormState {
   uploadId: string;
@@ -17,20 +24,42 @@ const defaultState: ReframeFormState = {
   disableAutoSplit: false
 };
 
-const ReframeForm: React.FC = () => {
-  const [state, setState] = useState(defaultState);
+interface ReframeFormProps {
+  preferences?: UserPreferences;
+}
+
+const ReframeForm: React.FC<ReframeFormProps> = ({ preferences }) => {
+  const resolvedPreferences = preferences ?? getDefaultUserPreferences();
+  const preferredOrientation = useMemo<ReframeFormState['orientation']>(() => {
+    if (resolvedPreferences.preferredExportOrientation === 'square') {
+      return 'square';
+    }
+    if (resolvedPreferences.preferredExportOrientation === 'portrait') {
+      return 'portrait';
+    }
+    return defaultState.orientation;
+  }, [resolvedPreferences.preferredExportOrientation]);
+
+  const [state, setState] = useState<ReframeFormState>(() => ({
+    ...defaultState,
+    orientation: preferredOrientation
+  }));
   const [errorText, setErrorText] = useState<string | null>(null);
   const { mutateAsync, isPending } = useCreateReframeMutation();
   const navigate = useNavigate();
   const uploadsQuery = useUploadsQuery({ page: 1, pageSize: 50, statusFilter: 'all' });
   const { success, error } = useNotify();
-
-  const verifiedUploads = (uploadsQuery.uploads ?? []).filter((upload) => upload.status === 'verified');
+  const { uploads: uploadOptions } = useVerifiedUploadsOptions(uploadsQuery.uploads);
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!state.uploadId) {
-      setErrorText('Select a verified upload to continue.');
+      setErrorText('Select one of your uploads to continue.');
+      return;
+    }
+    const selectedUpload = uploadOptions.find((upload) => upload.id === state.uploadId);
+    if (!selectedUpload) {
+      setErrorText('Selected upload could not be found. Refresh and try again.');
       return;
     }
     setErrorText(null);
@@ -45,6 +74,16 @@ const ReframeForm: React.FC = () => {
       success('Reframe project submitted', 'View progress under Projects.');
       const projectId = response.data?.id;
       if (projectId) {
+        const projectTitle = selectedUpload.fileName ?? state.uploadId;
+        void upsertUserProject({
+          id: projectId,
+          title: projectTitle,
+          projectType: response.data?.projectType ?? null,
+          createdAt: Date.now(),
+          savedAt: Date.now()
+        }).catch((storeError) => {
+          console.warn('Failed to persist project metadata locally.', storeError);
+        });
         navigate(`/projects/${projectId}`);
       }
     } catch (mutationError) {
@@ -63,10 +102,10 @@ const ReframeForm: React.FC = () => {
             value={state.uploadId}
             onChange={(event) => setState((prev) => ({ ...prev, uploadId: event.target.value }))}
           >
-            <option value="">Select a verified upload</option>
-            {verifiedUploads.map((upload) => (
+            <option value="">Select one of your uploads</option>
+            {uploadOptions.map((upload) => (
               <option key={upload.id} value={upload.id}>
-                {upload.fileName}
+                {upload.fileName || upload.id}
               </option>
             ))}
           </select>

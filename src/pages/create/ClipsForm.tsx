@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Button from '../../components/common/Button';
 import {
@@ -6,9 +6,12 @@ import {
   useNotify,
   useUploadsQuery,
   usePresetsQuery,
-  usePresetFavorites
+  usePresetFavorites,
+  useVerifiedUploadsOptions
 } from '../../hooks';
 import { UploadRecord } from '../../types';
+import { upsertUserProject } from '../../storage/sessionProjectsStore';
+import { UserPreferences, getDefaultUserPreferences } from '../../storage/preferencesStore';
 
 interface ClipsFormState {
   sourceType: 'upload' | 'youtube';
@@ -40,8 +43,19 @@ const defaultState: ClipsFormState = {
   translationLanguage: ''
 };
 
-const ClipsForm: React.FC = () => {
-  const [state, setState] = useState<ClipsFormState>(defaultState);
+interface ClipsFormProps {
+  preferences?: UserPreferences;
+}
+
+const ClipsForm: React.FC<ClipsFormProps> = ({ preferences }) => {
+  const resolvedPreferences = preferences ?? getDefaultUserPreferences();
+  const [state, setState] = useState<ClipsFormState>(() => ({
+    ...defaultState,
+    captionsPreset: resolvedPreferences.preferredCaptionPreset ?? '',
+    exportOrientation: resolvedPreferences.preferredExportOrientation,
+    exportResolution: resolvedPreferences.preferredExportResolution,
+    language: resolvedPreferences.preferredLanguage || defaultState.language
+  }));
   const [errors, setErrors] = useState<string | null>(null);
   const navigate = useNavigate();
   const { success, error } = useNotify();
@@ -49,10 +63,7 @@ const ClipsForm: React.FC = () => {
   const uploadsQuery = useUploadsQuery({ page: 1, pageSize: 50, statusFilter: 'all' });
   const presetsQuery = usePresetsQuery({ page: 1, pageSize: 50 });
   const { isFavorite, toggleFavorite } = usePresetFavorites();
-
-  const verifiedUploads = useMemo(() => {
-    return (uploadsQuery.uploads ?? []).filter((upload) => upload.status === 'verified');
-  }, [uploadsQuery.uploads]);
+  const { uploads: uploadOptions } = useVerifiedUploadsOptions(uploadsQuery.uploads);
 
   const { mutateAsync, isPending } = useCreateClipsMutation();
 
@@ -62,7 +73,13 @@ const ClipsForm: React.FC = () => {
 
   const validate = () => {
     if (state.sourceType === 'upload' && !state.uploadId) {
-      return 'Select a verified upload to continue.';
+      return 'Select one of your uploads to continue.';
+    }
+    if (state.sourceType === 'upload') {
+      const selectedUpload = uploadOptions.find((upload) => upload.id === state.uploadId);
+      if (!selectedUpload) {
+        return 'Selected upload could not be found. Refresh and try again.';
+      }
     }
     if (state.sourceType === 'youtube' && !state.sourceUrl.trim()) {
       return 'Enter a YouTube source URL.';
@@ -101,6 +118,23 @@ const ClipsForm: React.FC = () => {
       success('Clip project submitted', 'View progress under Projects.');
       const projectId = response.data?.id;
       if (projectId) {
+        const selectedUpload =
+          state.sourceType === 'upload'
+            ? uploadOptions.find((upload) => upload.id === state.uploadId)
+            : null;
+        const projectTitle =
+          state.sourceType === 'upload'
+            ? selectedUpload?.fileName ?? state.uploadId
+            : state.sourceUrl.trim() || null;
+        void upsertUserProject({
+          id: projectId,
+          title: projectTitle,
+          projectType: response.data?.projectType ?? null,
+          createdAt: Date.now(),
+          savedAt: Date.now()
+        }).catch((storeError) => {
+          console.warn('Failed to persist project metadata locally.', storeError);
+        });
         navigate(`/projects/${projectId}`);
       }
     } catch (mutationError) {
@@ -138,10 +172,10 @@ const ClipsForm: React.FC = () => {
               value={state.uploadId}
               onChange={(event) => handleChange('uploadId', event.target.value)}
             >
-              <option value="">Select an upload</option>
-              {verifiedUploads.map((upload: UploadRecord) => (
+              <option value="">Select one of your uploads</option>
+              {uploadOptions.map((upload: UploadRecord) => (
                 <option key={upload.id} value={upload.id}>
-                  {upload.fileName}
+                  {upload.fileName || upload.id}
                 </option>
               ))}
             </select>

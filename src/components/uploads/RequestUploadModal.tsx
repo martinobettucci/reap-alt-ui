@@ -2,6 +2,8 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useCreateUploadUrlMutation, useNotify } from '../../hooks';
 import Button from '../common/Button';
 import { CreateUploadUrlResponse } from '../../types';
+import BrowserUploadPanel from './BrowserUploadPanel';
+import { upsertUserUpload } from '../../storage/uploadsStore';
 
 interface RequestUploadModalProps {
   isOpen: boolean;
@@ -51,7 +53,24 @@ const RequestUploadModal: React.FC<RequestUploadModalProps> = ({ isOpen, onClose
 
     setCopyState('idle');
     try {
-      await mutateAsync({ filename: filename.trim() });
+      const response = await mutateAsync({ filename: filename.trim() });
+      const createdUpload = response?.data;
+      if (createdUpload) {
+        void upsertUserUpload({
+          id: createdUpload.id,
+          uploadUrl: createdUpload.uploadUrl ?? null,
+          fileName: createdUpload.fileName ?? createdUpload.id,
+          fileType: createdUpload.fileType ?? null,
+          fileSize: createdUpload.fileSize ?? null,
+          contentType: createdUpload.contentType ?? null,
+          status: createdUpload.status ?? null,
+          createdAt: createdUpload.createdAt ?? null,
+          updatedAt: createdUpload.updatedAt ?? null,
+          savedAt: Date.now()
+        }).catch((storeError) => {
+          console.warn('Failed to persist upload metadata locally.', storeError);
+        });
+      }
       success('Upload URL generated', 'Copy the ID to create clipping, reframe, or dubbing jobs.');
     } catch (mutationError) {
       const message =
@@ -159,8 +178,23 @@ const RequestUploadModal: React.FC<RequestUploadModalProps> = ({ isOpen, onClose
               </div>
             </div>
             <div className="rounded-lg border border-slate-800 bg-slate-950/60 px-3 py-2 text-xs text-slate-400">
-              Use <code>curl -X PUT "{result.uploadUrl}" --data-binary @/path/to/file.mp4</code> to upload. Store
-              the upload ID for project creation.
+              Use <code>curl -X PUT "{result.uploadUrl}" --data-binary @/path/to/file.mp4</code> or any HTTP client to
+              upload. Store the upload ID for project creation.
+            </div>
+            <div>
+              <p className="text-xs uppercase tracking-wide text-slate-500">Upload from the browser</p>
+              <div className="mt-2">
+                <BrowserUploadPanel
+                  uploadUrl={result.uploadUrl}
+                  uploadId={result.id}
+                  onUploadSuccess={(file) => {
+                    success('Upload completed', `${file.name} uploaded to Reap.`);
+                  }}
+                  onUploadError={(message) => {
+                    notifyError('Upload failed', message);
+                  }}
+                />
+              </div>
             </div>
             {copyState === 'copied' && (
               <p className="text-xs font-medium text-emerald-400">Copied to clipboard</p>

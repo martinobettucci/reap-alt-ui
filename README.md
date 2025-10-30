@@ -50,5 +50,17 @@ reap-ui
    npm run dev
    ```
 
+## Deployment (Netlify)
+1. Ensure dependencies are installed and build the project:
+   ```
+   npm run build
+   ```
+2. Deploy to Netlify using the bundled CLI:
+   ```
+   npm run deploy:netlify
+   ```
+   The command runs a production deploy using the settings defined in `netlify.toml`. Preview deployments can be run with `netlify deploy --dir=dist`.
+3. To connect the project to a Netlify site, run `npx netlify login` followed by `npx netlify init` once per environment if not already linked.
+
 ## License
 This project is licensed under the MIT License.

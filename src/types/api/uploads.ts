@@ -6,6 +6,7 @@ export interface UploadRecord {
   fileType: string;
   fileSize: number | null;
   contentType: string | null;
+  uploadUrl?: string | null;
   status: UploadStatus;
   createdAt: number;
   updatedAt: number;

@@ -56,3 +56,43 @@ try {
   "rejected": {}
 }
 ```
+
+```json
+{
+  "uploads": [
+    {
+      "id": "6903abd7b06f4734ec51b18d",
+      "fileName": "test.mp4",
+      "fileType": "video",
+      "fileSize": null,
+      "contentType": null,
+      "status": "upload",
+      "createdAt": 1761848279,
+      "updatedAt": 1761848279
+    },
+    {
+      "id": "6903a6c3b06f4734ec51b18b",
+      "fileName": "test-upload.mp4",
+      "fileType": "video",
+      "fileSize": 459813301,
+      "contentType": "video/mp4",
+      "status": "verified",
+      "createdAt": 1761846979,
+      "updatedAt": 1761850253
+    },
+    {
+      "id": "6903a26bb06f4734ec51b18a",
+      "fileName": "secret-satochi.mp4",
+      "fileType": "video",
+      "fileSize": null,
+      "contentType": null,
+      "status": "upload",
+      "createdAt": 1761845867,
+      "updatedAt": 1761845867
+    }
+  ],
+  "currentPage": 1,
+  "totalPages": 1,
+  "totalUploads": 3
+}
+```

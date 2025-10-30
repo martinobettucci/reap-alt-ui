@@ -1,8 +1,9 @@
 import React, { useMemo, useState } from 'react';
 import { useOutletContext } from 'react-router-dom';
-import { Button, RequestUploadModal, RequireApiKey } from '../components';
-import { useUploadsQuery } from '../hooks';
-import { UploadStatus } from '../types';
+import { Button, FulfillUploadModal, RequestUploadModal, RequireApiKey } from '../components';
+import { useUploadsQuery, useUserUploadsStore, useNotify } from '../hooks';
+import { UploadRecord, UploadStatus } from '../types';
+import { upsertUserUpload } from '../storage/uploadsStore';
 
 interface LayoutOutletContext {
   openApiModal: () => void;
@@ -54,14 +55,61 @@ const UploadsPage: React.FC = () => {
   const [pageSize, setPageSize] = useState(10);
   const [statusFilter, setStatusFilter] = useState<UploadStatusFilter>('all');
   const [isModalOpen, setModalOpen] = useState(false);
+  const [selectedUpload, setSelectedUpload] = useState<UploadRecord | null>(null);
+  const [showMineOnly, setShowMineOnly] = useState(false);
 
   const uploadsQuery = useUploadsQuery({ page, pageSize, statusFilter });
+  const userUploadsStore = useUserUploadsStore();
+  const { success: notifySuccess, error: notifyError } = useNotify();
+  const storedUploadsMap = useMemo(
+    () => new Map(userUploadsStore.uploads.map((upload) => [upload.id, upload])),
+    [userUploadsStore.uploads]
+  );
+
+  const handleClaimUpload = (event: React.MouseEvent, upload: UploadRecord) => {
+    event.stopPropagation();
+    void upsertUserUpload({
+      id: upload.id,
+      uploadUrl: upload.uploadUrl ?? null,
+      fileName: upload.fileName ?? upload.id,
+      fileType: upload.fileType ?? null,
+      fileSize: upload.fileSize ?? null,
+      contentType: upload.contentType ?? null,
+      status: upload.status,
+      createdAt: upload.createdAt ?? null,
+      updatedAt: upload.updatedAt ?? null,
+      savedAt: Date.now()
+    })
+      .then(() => {
+        notifySuccess('Upload claimed', 'This upload is now tracked in your browser.');
+      })
+      .catch((error) => {
+        const message = error instanceof Error ? error.message : 'Unable to claim upload.';
+        notifyError('Failed to claim upload', message);
+      });
+  };
 
   const totalPages = uploadsQuery.totalPages > 0 ? uploadsQuery.totalPages : 1;
+
+  const displayedUploads = useMemo(() => {
+    if (!showMineOnly) {
+      return uploadsQuery.uploads;
+    }
+    return uploadsQuery.uploads.filter((upload) => userUploadsStore.ids.includes(upload.id));
+  }, [uploadsQuery.uploads, showMineOnly, userUploadsStore.ids]);
 
   const emptyStateDescription = useMemo(() => {
     if (uploadsQuery.isFetching) {
       return 'Fetching uploads from REAP Automation…';
+    }
+
+    if (showMineOnly) {
+      if (userUploadsStore.isReady && userUploadsStore.ids.length === 0) {
+        return 'No uploads have been generated from this browser yet.';
+      }
+      if (displayedUploads.length === 0) {
+        return 'No uploads created from this browser match the current filters.';
+      }
     }
 
     if (statusFilter !== 'all') {
@@ -69,7 +117,14 @@ const UploadsPage: React.FC = () => {
     }
 
     return 'No uploads found yet. Generate an upload URL to get started.';
-  }, [uploadsQuery.isFetching, statusFilter]);
+  }, [
+    uploadsQuery.isFetching,
+    statusFilter,
+    showMineOnly,
+    userUploadsStore.isReady,
+    userUploadsStore.ids,
+    displayedUploads.length
+  ]);
 
   return (
     <div className="space-y-6">
@@ -107,11 +162,11 @@ const UploadsPage: React.FC = () => {
 
         <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
           <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
-            <div className="flex flex-wrap items-center gap-3">
-              <label className="flex items-center gap-2 text-sm text-slate-300">
-                Status
-                <select
-                  className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:border-brand-500 focus:outline-none"
+          <div className="flex flex-wrap items-center gap-3">
+            <label className="flex items-center gap-2 text-sm text-slate-300">
+              Status
+              <select
+                className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:border-brand-500 focus:outline-none"
                   value={statusFilter}
                   onChange={(event) => {
                     setStatusFilter(event.target.value as UploadStatusFilter);
@@ -142,6 +197,19 @@ const UploadsPage: React.FC = () => {
                   ))}
                 </select>
               </label>
+              <label className="flex items-center gap-2 text-sm text-slate-300">
+                <input
+                  type="checkbox"
+                  className="size-4 rounded border border-slate-600 bg-slate-900 text-brand-500 focus:ring-brand-500"
+                  checked={showMineOnly}
+                  onChange={(event) => {
+                    setShowMineOnly(event.target.checked);
+                    setPage(1);
+                  }}
+                  disabled={!userUploadsStore.isReady}
+                />
+                Only my uploads
+              </label>
             </div>
             <div className="flex items-center gap-3 text-xs text-slate-500">
               {uploadsQuery.rateLimit && (
@@ -169,6 +237,7 @@ const UploadsPage: React.FC = () => {
                   <th className="px-4 py-3 font-medium">Size</th>
                   <th className="px-4 py-3 font-medium">Content type</th>
                   <th className="px-4 py-3 font-medium">Updated</th>
+                  <th className="px-4 py-3 font-medium">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800">
@@ -190,11 +259,14 @@ const UploadsPage: React.FC = () => {
                       <td className="px-4 py-3">
                         <div className="h-4 w-28 rounded bg-slate-800/80" />
                       </td>
+                      <td className="px-4 py-3">
+                        <div className="h-4 w-24 rounded bg-slate-800/80" />
+                      </td>
                     </tr>
                   ))
                 ) : uploadsQuery.isError ? (
                   <tr>
-                    <td colSpan={5} className="px-4 py-6">
+                    <td colSpan={6} className="px-4 py-6">
                       <div className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-200">
                         {uploadsQuery.error instanceof Error
                           ? uploadsQuery.error.message
@@ -204,15 +276,30 @@ const UploadsPage: React.FC = () => {
                   </tr>
                 ) : uploadsQuery.uploads.length === 0 ? (
                   <tr>
-                    <td colSpan={5} className="px-4 py-12 text-center text-sm text-slate-400">
+                    <td colSpan={6} className="px-4 py-12 text-center text-sm text-slate-400">
+                      {emptyStateDescription}
+                    </td>
+                  </tr>
+                ) : displayedUploads.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="px-4 py-12 text-center text-sm text-slate-400">
                       {emptyStateDescription}
                     </td>
                   </tr>
                 ) : (
-                  uploadsQuery.uploads.map((upload) => (
+                  displayedUploads.map((upload) => {
+                    const storedUpload = storedUploadsMap.get(upload.id);
+                    const isMine = Boolean(storedUpload);
+                    const hasStoredUploadUrl = Boolean(storedUpload?.uploadUrl);
+                    return (
                     <tr key={upload.id} className="transition hover:bg-slate-900/70">
                       <td className="max-w-sm truncate px-4 py-3 font-medium text-slate-100">
                         {upload.fileName}
+                        {isMine && (
+                          <span className="ml-2 inline-flex items-center rounded-full border border-emerald-500/40 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-emerald-200">
+                            Mine
+                          </span>
+                        )}
                       </td>
                       <td className="px-4 py-3">
                         <span className={`inline-flex items-center rounded-full px-3 py-1 text-xs font-medium capitalize ${statusBadgeClasses[upload.status]}`}>
@@ -228,8 +315,36 @@ const UploadsPage: React.FC = () => {
                       <td className="px-4 py-3 text-sm text-slate-400">
                         {formatTimestamp(upload.updatedAt)}
                       </td>
+                      <td className="px-4 py-3 text-sm text-slate-300">
+                        <div className="flex flex-wrap items-center gap-2">
+                          {upload.status === 'upload' ? (
+                            hasStoredUploadUrl ? (
+                              <Button variant="secondary" onClick={() => setSelectedUpload(upload)}>
+                                Upload file
+                              </Button>
+                            ) : (
+                              <Button variant="ghost" disabled>
+                                Upload URL unavailable
+                              </Button>
+                            )
+                          ) : (
+                            <Button variant="ghost" disabled>
+                              Completed
+                            </Button>
+                          )}
+                          {!isMine && (
+                            <Button
+                              variant="ghost"
+                              onClick={(event) => handleClaimUpload(event, upload)}
+                            >
+                              Claim as mine
+                            </Button>
+                          )}
+                        </div>
+                      </td>
                     </tr>
-                  ))
+                  );
+                  })
                 )}
               </tbody>
             </table>
@@ -260,6 +375,7 @@ const UploadsPage: React.FC = () => {
       </RequireApiKey>
 
       <RequestUploadModal isOpen={isModalOpen} onClose={() => setModalOpen(false)} />
+      <FulfillUploadModal upload={selectedUpload} onClose={() => setSelectedUpload(null)} />
     </div>
   );
 };

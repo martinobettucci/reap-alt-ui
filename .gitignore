@@ -34,3 +34,6 @@ coverage/
 .cache/
 tmp/
 
+
+# Local Netlify folder
+.netlify

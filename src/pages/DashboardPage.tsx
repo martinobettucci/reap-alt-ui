@@ -1,8 +1,14 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState, useEffect, useCallback } from 'react';
 import { useOutletContext } from 'react-router-dom';
 import RequireApiKey from '../components/auth/RequireApiKey';
 import Button from '../components/common/Button';
-import { getProjectStatusBadge, useProjectsQuery, useUploadsQuery } from '../hooks';
+import {
+  getProjectStatusBadge,
+  useProjectsQuery,
+  useUploadsQuery,
+  useDashboardResults,
+  useNotify
+} from '../hooks';
 import { ProjectSummary } from '../types';
 
 interface LayoutOutletContext {
@@ -12,20 +18,24 @@ interface LayoutOutletContext {
 const DashboardPage: React.FC = () => {
   const { openApiModal } = useOutletContext<LayoutOutletContext>();
 
+  const [autoRefreshMs, setAutoRefreshMs] = useState<number | undefined>(60_000);
+
   const projectsQuery = useProjectsQuery({
     page: 1,
     pageSize: 50,
     status: 'all',
     type: 'all',
     search: '',
-    refetchIntervalMs: 60_000
+    refetchIntervalMs: autoRefreshMs
   });
 
   const uploadsQuery = useUploadsQuery({ page: 1, pageSize: 20, statusFilter: 'upload' });
 
-  const projects = projectsQuery.data?.data.projects ?? [];
+  const projects = projectsQuery.projects;
   const now = Date.now();
   const oneDayMs = 86_400_000;
+  const notify = useNotify();
+  const dashboardResults = useDashboardResults(projects);
 
   const metrics = useMemo(() => {
     const processing = projects.filter((project) => project.status === 'processing').length;
@@ -62,10 +72,34 @@ const DashboardPage: React.FC = () => {
       (uploadsRateLimit && uploadsRateLimit.remaining === 0)
   );
 
+  useEffect(() => {
+    if (limitExhausted) {
+      setAutoRefreshMs(undefined);
+    } else if (!autoRefreshMs) {
+      setAutoRefreshMs(60_000);
+    }
+  }, [limitExhausted, autoRefreshMs]);
+
   const handleRefresh = () => {
     projectsQuery.refetch();
     uploadsQuery.refetch();
   };
+
+  const handleCopyLink = useCallback(
+    async (url: string) => {
+      try {
+        await navigator.clipboard.writeText(url);
+        notify.success('Link copied', 'Share the asset URL with collaborators.');
+      } catch (error) {
+        console.error('Failed to copy asset link', error);
+        notify.error('Copy failed', 'Unable to copy asset link. Try again or copy manually.');
+      }
+    },
+    [notify]
+  );
+
+  const actionLinkClass =
+    'inline-flex items-center justify-center rounded-lg border border-slate-700 px-3 py-2 text-xs font-medium text-slate-200 transition hover:bg-slate-800/60 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:ring-offset-2 focus:ring-offset-slate-950';
 
   return (
     <div className="space-y-6">
@@ -99,6 +133,146 @@ const DashboardPage: React.FC = () => {
               </p>
             </div>
           ))}
+        </div>
+
+        <div className="grid gap-4 lg:grid-cols-2">
+          <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-6">
+            <div className="flex items-center justify-between">
+              <h3 className="text-lg font-semibold text-slate-100">Top clips</h3>
+              {dashboardResults.clipsLoading && (
+                <span className="text-xs text-amber-300">Loading clips…</span>
+              )}
+            </div>
+            {dashboardResults.clipProjectsWithErrors.length > 0 && (
+              <p className="mt-3 text-xs text-amber-300">
+                Unable to load clips for {dashboardResults.clipProjectsWithErrors.length} project
+                {dashboardResults.clipProjectsWithErrors.length > 1 ? 's' : ''}. Refresh to retry.
+              </p>
+            )}
+            {dashboardResults.clipsLoading ? (
+              <ul className="mt-4 space-y-3">
+                {Array.from({ length: 3 }).map((_, index) => (
+                  <li
+                    key={index}
+                    className="h-24 animate-pulse rounded-lg border border-slate-800 bg-slate-900/60"
+                  />
+                ))}
+              </ul>
+            ) : dashboardResults.topClips.length === 0 ? (
+              <p className="mt-4 text-sm text-slate-400">
+                No clip highlights yet. Completed clipping projects will surface here with virality scores.
+              </p>
+            ) : (
+              <ul className="mt-4 space-y-3">
+                {dashboardResults.topClips.map((clip) => (
+                  <li
+                    key={clip.id}
+                    className="flex flex-col gap-3 rounded-lg border border-slate-800 bg-slate-900/70 p-4 text-sm text-slate-200"
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <p className="text-sm font-semibold text-slate-100">{clip.title ?? 'Clip'}</p>
+                        <p className="text-xs text-slate-400">{clip.projectTitle}</p>
+                        <p className="mt-1 text-xs text-slate-500">
+                          Updated {new Date(clip.updatedAt * 1000).toLocaleString()}
+                        </p>
+                      </div>
+                      {clip.viralityScore !== null && (
+                        <span className="inline-flex items-center rounded-full bg-brand-500/15 px-3 py-1 text-xs font-semibold text-brand-200">
+                          Score {clip.viralityScore.toFixed(1)}
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <a
+                        href={clip.clipUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className={actionLinkClass}
+                      >
+                        Download
+                      </a>
+                      <button
+                        type="button"
+                        className={actionLinkClass}
+                        onClick={() => handleCopyLink(clip.clipUrl)}
+                      >
+                        Copy link
+                      </button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+
+          <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-6">
+            <div className="flex items-center justify-between">
+              <h3 className="text-lg font-semibold text-slate-100">Recent assets</h3>
+              {dashboardResults.assetsLoading && (
+                <span className="text-xs text-amber-300">Loading assets…</span>
+              )}
+            </div>
+            {dashboardResults.assetProjectsWithErrors.length > 0 && (
+              <p className="mt-3 text-xs text-amber-300">
+                Could not load assets for {dashboardResults.assetProjectsWithErrors.length} project
+                {dashboardResults.assetProjectsWithErrors.length > 1 ? 's' : ''}. Try refreshing.
+              </p>
+            )}
+            {dashboardResults.assetsLoading ? (
+              <ul className="mt-4 space-y-3">
+                {Array.from({ length: 5 }).map((_, index) => (
+                  <li
+                    key={index}
+                    className="h-24 animate-pulse rounded-lg border border-slate-800 bg-slate-900/60"
+                  />
+                ))}
+              </ul>
+            ) : dashboardResults.assets.length === 0 ? (
+              <p className="mt-4 text-sm text-slate-400">
+                Completed outputs will appear here once assets are available for download.
+              </p>
+            ) : (
+              <ul className="mt-4 space-y-3">
+                {dashboardResults.assets.map((asset) => (
+                  <li
+                    key={asset.id}
+                    className="flex flex-col gap-3 rounded-lg border border-slate-800 bg-slate-900/70 p-4 text-sm text-slate-200"
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <p className="text-sm font-semibold text-slate-100">{asset.label}</p>
+                        <p className="text-xs text-slate-400">{asset.projectTitle}</p>
+                        <p className="mt-1 text-xs text-slate-500">
+                          Updated {new Date(asset.updatedAt * 1000).toLocaleString()}
+                        </p>
+                      </div>
+                      <span className="inline-flex items-center rounded-full bg-slate-800 px-3 py-1 text-xs font-semibold text-slate-200 capitalize">
+                        {asset.projectType}
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <a
+                        href={asset.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className={actionLinkClass}
+                      >
+                        Download
+                      </a>
+                      <button
+                        type="button"
+                        className={actionLinkClass}
+                        onClick={() => handleCopyLink(asset.url)}
+                      >
+                        Copy link
+                      </button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
         </div>
 
         <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-6">
