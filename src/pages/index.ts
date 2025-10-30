@@ -1,5 +1,5 @@
-import React from 'react';
-import HomePage from './HomePage';
-import AboutPage from './AboutPage';
-
-export { HomePage, AboutPage };
+export { default as DashboardPage } from './DashboardPage';
+export { default as UploadsPage } from './UploadsPage';
+export { default as ProjectsPage } from './ProjectsPage';
+export { default as CreatePage } from './CreatePage';
+export { default as PresetsPage } from './PresetsPage';

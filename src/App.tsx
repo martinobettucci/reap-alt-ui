@@ -1,19 +1,28 @@
 import React from 'react';
-import { BrowserRouter as Router, Route, Switch } from 'react-router-dom';
-import { HomePage, AboutPage } from './pages';
-import Header from './components/Header';
-import Footer from './components/Footer';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import AppLayout from './components/layout/AppLayout';
+import {
+  CreatePage,
+  DashboardPage,
+  PresetsPage,
+  ProjectsPage,
+  UploadsPage
+} from './pages';
 
 const App: React.FC = () => {
   return (
-    <Router>
-      <Header />
-      <Switch>
-        <Route path="/" exact component={HomePage} />
-        <Route path="/about" component={AboutPage} />
-      </Switch>
-      <Footer />
-    </Router>
+    <BrowserRouter>
+      <Routes>
+        <Route element={<AppLayout />}>
+          <Route path="/" element={<DashboardPage />} />
+          <Route path="/uploads" element={<UploadsPage />} />
+          <Route path="/projects" element={<ProjectsPage />} />
+          <Route path="/create" element={<CreatePage />} />
+          <Route path="/presets" element={<PresetsPage />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Route>
+      </Routes>
+    </BrowserRouter>
   );
 };
 
