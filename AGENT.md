@@ -18,6 +18,7 @@ the UI needs to expose.
 - Align component naming, user-facing labels, and validation messages with terminology used in the docs.
 - Add follow-up documentation updates whenever UI changes require API documentation adjustments.
 - Maintain `project-manager/tasks.md` as the central project log: record pending, upcoming, and completed tasks; update the status on every change; and note the next steps in your development workflow.
+- When creating or updating plans (tasks, milestones, or strategy documents), format them as checkbox lists so progress is trackable at a glance.
 - Read `project-manager/general-objectives.md` before planning work to keep feature decisions aligned with the product goals.
 - Follow the conventions in `project-manager/styling-guide.md` so Tailwind and Lucide usage stays consistent across the UI.
 - Use nvm with the `.nvmrc` in this repo and call the helper scripts under `scripts/` (`scripts/install.sh`, `scripts/build.sh`, `scripts/run.sh`) instead of direct npm commands so every workflow runs under Node.js 22.

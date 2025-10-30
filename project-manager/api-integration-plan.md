@@ -23,9 +23,9 @@ _Drafted: 2025-10-30_
 - [x] Add `/projects/:id` detail route showing configuration, outputs, and status timeline.
 - [x] Trigger toasts on status transitions (completed/failed) once notifications infra is ready.
 
-### Milestone 3 – Presets & Settings ⏳
-- [ ] Implement `usePresetsQuery` with pagination/search.
-- [ ] Render presets gallery/list, including favorite toggles persisted locally.
+### Milestone 3 – Presets & Settings 🚧
+- [x] Implement `usePresetsQuery` with pagination/search.
+- [x] Render presets gallery/list, including favorite toggles persisted locally.
 - [ ] Extend settings view with API key snippet, preferred defaults, and preset summary.
 - [ ] Capture additional preset metadata needs for richer previews.
 

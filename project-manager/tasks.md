@@ -16,13 +16,15 @@ _Last updated: 2025-10-30_
 - [x] Added global toast notifications (NotificationProvider) with hooks wired into upload mutations, project errors, and status completions.
 - [x] Expanded project detail outputs: dedicated sections for reframe, dubbing, and caption assets with nullable URL handling plus status timeline summary.
 - [x] Milestone 3 groundwork: preset typings, TanStack query hook, favorites storage, and Presets UI with filters/search/pagination and rate-limit awareness.
+- [x] Documented open API questions and assumptions (`project-manager/open-questions.md`).
+- [x] Creation workflow scaffolding: manual form validation for clips, reframe, and dubbing with mutations, notifications, and navigation to project details.
+- [x] Monitoring plan drafted covering dashboard widgets, polling cadence, and status timeline strategy (`project-manager/monitoring-plan.md`).
 
 ## In Progress
-- [ ] Document open API questions (preset metadata richness, project status history) and align next milestones.
+- [x] Implemented dashboard widgets (counts, recent activity) using shared project query with rate-limit aware polling guard.
+- [ ] Enhance project detail polling backoff and single-shot clip refresh per monitoring plan.
 
 ## Pending / Next Up
-- [ ] Outline project creation forms for clips, reframe, and dubbing, including validation for required fields and plan constraints.
-- [ ] Plan project monitoring views (aggregated dashboard + per-project detail) with polling respecting 10 RPM rate limit.
 - [ ] Define result presentation for generated clips/dubbed outputs, including download links and virality score surfacing.
 - [ ] Document outstanding questions from docs/examples inconsistencies (e.g., extra fields in examples) to reconcile before implementation.
 

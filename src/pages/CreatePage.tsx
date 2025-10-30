@@ -1,7 +1,10 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useOutletContext } from 'react-router-dom';
 import RequireApiKey from '../components/auth/RequireApiKey';
 import Button from '../components/common/Button';
+import ClipsForm from './create/ClipsForm';
+import ReframeForm from './create/ReframeForm';
+import DubbingForm from './create/DubbingForm';
 
 interface LayoutOutletContext {
   openApiModal: () => void;
@@ -9,24 +12,7 @@ interface LayoutOutletContext {
 
 const CreatePage: React.FC = () => {
   const { openApiModal } = useOutletContext<LayoutOutletContext>();
-
-  const creationOptions = [
-    {
-      title: 'Create clips',
-      description:
-        'Generate viral-ready clips from a long-form upload. Configure captions, reframing, and more.'
-    },
-    {
-      title: 'Create reframe project',
-      description:
-        'Transform landscape content into portrait or square formats with smart cropping and tracking.'
-    },
-    {
-      title: 'Create dubbing project',
-      description:
-        'Localize your content with AI dubbing in multiple languages for global audiences.'
-    }
-  ];
+  const [activeTab, setActiveTab] = useState<'clips' | 'reframe' | 'dubbing'>('clips');
 
   return (
     <div className="space-y-6">
@@ -37,21 +23,63 @@ const CreatePage: React.FC = () => {
         </p>
       </div>
       <RequireApiKey onRequestKey={openApiModal}>
-        <div className="grid gap-4 lg:grid-cols-3">
-          {creationOptions.map((option) => (
-            <div
-              key={option.title}
-              className="flex h-full flex-col justify-between rounded-2xl border border-slate-800 bg-slate-900/60 p-6"
+        <div className="space-y-6">
+          <div className="flex flex-wrap gap-3">
+            <Button
+              variant={activeTab === 'clips' ? 'primary' : 'ghost'}
+              onClick={() => setActiveTab('clips')}
             >
-              <div>
-                <h3 className="text-lg font-semibold text-slate-100">{option.title}</h3>
-                <p className="mt-2 text-sm text-slate-400">{option.description}</p>
+              Clips
+            </Button>
+            <Button
+              variant={activeTab === 'reframe' ? 'primary' : 'ghost'}
+              onClick={() => setActiveTab('reframe')}
+            >
+              Reframe
+            </Button>
+            <Button
+              variant={activeTab === 'dubbing' ? 'primary' : 'ghost'}
+              onClick={() => setActiveTab('dubbing')}
+            >
+              Dubbing
+            </Button>
+          </div>
+
+          <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-6 shadow-sm">
+            {activeTab === 'clips' && (
+              <div className="space-y-4">
+                <header>
+                  <h3 className="text-lg font-semibold text-slate-100">Clip project</h3>
+                  <p className="mt-1 text-sm text-slate-400">
+                    Generate viral-ready clips from uploads or YouTube links. Configure captions, reframing, and more.
+                  </p>
+                </header>
+                <ClipsForm />
               </div>
-              <Button className="mt-6" variant="secondary">
-                Configure
-              </Button>
-            </div>
-          ))}
+            )}
+            {activeTab === 'reframe' && (
+              <div className="space-y-4">
+                <header>
+                  <h3 className="text-lg font-semibold text-slate-100">Reframe project</h3>
+                  <p className="mt-1 text-sm text-slate-400">
+                    Transform landscape content into portrait or square formats with intelligent framing.
+                  </p>
+                </header>
+                <ReframeForm />
+              </div>
+            )}
+            {activeTab === 'dubbing' && (
+              <div className="space-y-4">
+                <header>
+                  <h3 className="text-lg font-semibold text-slate-100">Dubbing project</h3>
+                  <p className="mt-1 text-sm text-slate-400">
+                    Localize your content with AI-powered dubbing in multiple languages.
+                  </p>
+                </header>
+                <DubbingForm />
+              </div>
+            )}
+          </div>
         </div>
       </RequireApiKey>
     </div>

@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { useApiClient } from '../useApiClient';
+import { ApiResponse } from '../../api';
 import {
   ProjectClip,
   ProjectClipsResponse,
@@ -16,6 +17,7 @@ export interface UseProjectsQueryOptions {
   status?: ProjectStatus | 'all';
   type?: ProjectType | 'all';
   search?: string;
+  refetchIntervalMs?: number;
 }
 
 const buildProjectsQueryString = (options: UseProjectsQueryOptions) => {
@@ -56,7 +58,21 @@ export const useProjectsQuery = (options: UseProjectsQueryOptions) => {
       const queryString = buildProjectsQueryString(options);
       return client.get<ProjectsResponse>(`/get-all-projects?${queryString}`);
     },
-    staleTime: 15_000
+    staleTime: 15_000,
+    refetchInterval: (query) => {
+      if (!options.refetchIntervalMs) {
+        return false;
+      }
+
+      const data = query.state.data as ApiResponse<ProjectsResponse> | undefined;
+      const remaining = data?.rateLimit?.remaining;
+      if (typeof remaining === 'number' && remaining <= 1) {
+        return false;
+      }
+
+      return options.refetchIntervalMs;
+    },
+    refetchIntervalInBackground: Boolean(options.refetchIntervalMs)
   });
 };
 
