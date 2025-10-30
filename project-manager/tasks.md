@@ -12,17 +12,17 @@ _Last updated: 2025-10-30_
 - [x] Restored Vite entry HTML so the shell renders (`index.html`) and verified `npm run build`.
 - [x] Outlined incremental API integration milestones (`project-manager/api-integration-plan.md`).
 - [x] Milestone 1 (uploads) foundations: enhanced API client with error/rate-limit metadata, added TanStack Query hooks, built uploads table with filters and upload URL request modal.
+- [x] Milestone 2 kickoff: defined project types, queries, projects table with filters/search, and project detail skeleton with status polling + clip previews.
+- [x] Added global toast notifications (NotificationProvider) with hooks wired into upload mutations, project errors, and status completions.
 
 ## In Progress
-- [ ] Prepare Milestone 2 (projects monitoring) implementation notes before wiring UI.
+- [ ] Flesh out project detail experience: surface non-clipping outputs (reframe/dubbing assets) and polish status history.
 
 ## Pending / Next Up
-- [ ] Prototype upload management UI: request upload URL, handle client-side upload, list existing uploads with pagination/status filtering.
 - [ ] Outline project creation forms for clips, reframe, and dubbing, including validation for required fields and plan constraints.
 - [ ] Plan project monitoring views (aggregated dashboard + per-project detail) with polling respecting 10 RPM rate limit.
 - [ ] Define result presentation for generated clips/dubbed outputs, including download links and virality score surfacing.
 - [ ] Document outstanding questions from docs/examples inconsistencies (e.g., extra fields in examples) to reconcile before implementation.
-- [ ] Implement API client abstraction with rate-limit aware retry/backoff handling.
 
 ## Notes
 - Rate limit: 10 requests/minute per API key; design polling/backoff accordingly.

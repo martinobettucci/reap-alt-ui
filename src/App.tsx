@@ -5,6 +5,7 @@ import {
   CreatePage,
   DashboardPage,
   PresetsPage,
+  ProjectDetailPage,
   ProjectsPage,
   UploadsPage
 } from './pages';
@@ -17,6 +18,7 @@ const App: React.FC = () => {
           <Route path="/" element={<DashboardPage />} />
           <Route path="/uploads" element={<UploadsPage />} />
           <Route path="/projects" element={<ProjectsPage />} />
+          <Route path="/projects/:projectId" element={<ProjectDetailPage />} />
           <Route path="/create" element={<CreatePage />} />
           <Route path="/presets" element={<PresetsPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />

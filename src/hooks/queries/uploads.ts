@@ -46,15 +46,11 @@ const computeStatusCounts = (uploads: UploadRecord[]) => {
   );
 };
 
-export const useUploadsQuery = ({
-  page,
-  pageSize,
-  statusFilter = 'all'
-}: UseUploadsQueryOptions) => {
+export const useUploadsQuery = ({ page, pageSize, statusFilter = 'all' }: UseUploadsQueryOptions) => {
   const { client, apiKey } = useApiClient();
 
   const queryResult = useQuery({
-    queryKey: ['uploads', { page, pageSize }],
+    queryKey: ['uploads', page, pageSize],
     enabled: Boolean(apiKey),
     queryFn: async () => {
       const search = buildQueryString(page, pageSize);

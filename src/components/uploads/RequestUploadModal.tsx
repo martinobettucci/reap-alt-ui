@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { useCreateUploadUrlMutation } from '../../hooks';
+import { useCreateUploadUrlMutation, useNotify } from '../../hooks';
 import Button from '../common/Button';
 import { CreateUploadUrlResponse } from '../../types';
 
@@ -21,19 +21,27 @@ const copyToClipboard = async (value: string) => {
 const RequestUploadModal: React.FC<RequestUploadModalProps> = ({ isOpen, onClose }) => {
   const [filename, setFilename] = useState('');
   const [copyState, setCopyState] = useState<'idle' | 'copied' | 'error'>('idle');
-  const mutation = useCreateUploadUrlMutation();
+  const {
+    data: mutationData,
+    error,
+    isError,
+    isPending,
+    mutateAsync,
+    reset
+  } = useCreateUploadUrlMutation();
+  const { success, error: notifyError } = useNotify();
 
   useEffect(() => {
     if (!isOpen) {
       setFilename('');
       setCopyState('idle');
-      mutation.reset();
+      reset();
     }
-  }, [isOpen, mutation]);
+  }, [isOpen, reset]);
 
   const result = useMemo<CreateUploadUrlResponse | null>(() => {
-    return mutation.data?.data ?? null;
-  }, [mutation.data]);
+    return mutationData?.data ?? null;
+  }, [mutationData]);
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -42,7 +50,14 @@ const RequestUploadModal: React.FC<RequestUploadModalProps> = ({ isOpen, onClose
     }
 
     setCopyState('idle');
-    await mutation.mutateAsync({ filename: filename.trim() });
+    try {
+      await mutateAsync({ filename: filename.trim() });
+      success('Upload URL generated', 'Copy the ID to create clipping, reframe, or dubbing jobs.');
+    } catch (mutationError) {
+      const message =
+        mutationError instanceof Error ? mutationError.message : 'Failed to generate upload URL.';
+      notifyError('Upload URL request failed', message);
+    }
   };
 
   const handleCopy = async (value: string) => {
@@ -94,7 +109,7 @@ const RequestUploadModal: React.FC<RequestUploadModalProps> = ({ isOpen, onClose
               onChange={(event) => setFilename(event.target.value)}
               placeholder="my-video.mp4"
               className="mt-2 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100 shadow-sm outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-500/60"
-              disabled={mutation.isPending}
+              disabled={isPending}
               required
             />
           </label>
@@ -103,17 +118,17 @@ const RequestUploadModal: React.FC<RequestUploadModalProps> = ({ isOpen, onClose
             right after requesting it.
           </p>
 
-          {mutation.isError && (
+          {isError && (
             <p className="text-sm text-rose-400">
-              {mutation.error instanceof Error ? mutation.error.message : 'Something went wrong.'}
+              {error instanceof Error ? error.message : 'Something went wrong.'}
             </p>
           )}
 
           <div className="flex items-center justify-between">
-            <Button type="submit" disabled={mutation.isPending}>
-              {mutation.isPending ? 'Generating…' : 'Generate URL'}
+            <Button type="submit" disabled={isPending}>
+              {isPending ? 'Generating…' : 'Generate URL'}
             </Button>
-            <Button type="button" variant="ghost" onClick={onClose} disabled={mutation.isPending}>
+            <Button type="button" variant="ghost" onClick={onClose} disabled={isPending}>
               Cancel
             </Button>
           </div>
