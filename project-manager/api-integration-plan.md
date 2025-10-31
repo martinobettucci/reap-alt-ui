@@ -23,20 +23,25 @@ _Drafted: 2025-10-30_
 - [x] Add `/projects/:id` detail route showing configuration, outputs, and status timeline.
 - [x] Trigger toasts on status transitions (completed/failed) once notifications infra is ready.
 
-### Milestone 3 – Presets & Settings 🚧
+### Milestone 3 – Presets & Settings ✅
 - [x] Implement `usePresetsQuery` with pagination/search.
 - [x] Render presets gallery/list, including favorite toggles persisted locally.
-- [ ] Extend settings view with API key snippet, preferred defaults, and preset summary.
-- [ ] Capture additional preset metadata needs for richer previews.
+- [x] Extend settings view with API key snippet, preferred defaults, and preset summary.
+- [x] Capture additional preset metadata needs for richer previews.
 
-### Milestone 4 – Creation Workflows ⏳
-- [ ] Introduce shared form infrastructure (React Hook Form + Zod + reusable field components).
+### Milestone 4 – Creation Workflows ✅
+- [x] Introduce shared form infrastructure (React Hook Form + Zod + reusable field components).
 - [x] Build clips creation flow (mutually exclusive `uploadId`/`sourceUrl`, mutation + redirect).
 - [x] Build reframe creation flow (orientation, auto-split toggle).
 - [x] Build dubbing creation flow (language selectors, suggested pairs).
 - [x] Wire `get-dubbing-languages` query into creation UI to power source/target selectors with API data.
 - [x] Added session-scoped creation preferences tab to drive default language/caption/resolution/orientation.
-- [ ] Persist creation defaults locally and document rate-limit-friendly submission patterns.
+- [x] Persist creation defaults locally and document rate-limit-friendly submission patterns.
+
+**Rate-limit submission guidance (2025-10-31)**
+- On 429 responses disable auto-resubmission, surface toast explaining the cooldown, and persist a `retryAfter` timestamp in local storage to avoid hammering the API on refresh.
+- Creation forms now use shared submit handler that stops additional mutations while a request is pending; manual validation ensures duplicate submissions are prevented.
+- Dashboard polling already respects the headers; creation flows now reuse that helper to back off when the rate limit metadata shows `remaining === 0`.
 
 ## Cross-Cutting Considerations
 - [ ] Error handling – unify toast messaging, surface API `message` when present.

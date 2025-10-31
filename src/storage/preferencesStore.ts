@@ -5,6 +5,8 @@ export interface UserPreferences {
   preferredCaptionPreset: string | null;
   preferredExportResolution: number;
   preferredExportOrientation: PreferredOrientation;
+  preferredEmojisEnabled: boolean;
+  preferredHighlightsEnabled: boolean;
   updatedAt: number;
 }
 
@@ -16,6 +18,8 @@ const DEFAULT_PREFERENCES: UserPreferences = {
   preferredCaptionPreset: null,
   preferredExportResolution: 1080,
   preferredExportOrientation: 'landscape',
+  preferredEmojisEnabled: false,
+  preferredHighlightsEnabled: false,
   updatedAt: 0
 };
 
@@ -28,9 +32,20 @@ const getStorage = (): Storage | null => {
     return null;
   }
   try {
+    return window.localStorage;
+  } catch (error) {
+    console.warn('Local storage is unavailable.', error);
+    return null;
+  }
+};
+
+const getLegacyStorage = (): Storage | null => {
+  if (typeof window === 'undefined') {
+    return null;
+  }
+  try {
     return window.sessionStorage;
   } catch (error) {
-    console.warn('Session storage is unavailable.', error);
     return null;
   }
 };
@@ -66,6 +81,14 @@ const safeParse = (raw: string | null): UserPreferences => {
         parsed.preferredExportOrientation === 'landscape'
           ? parsed.preferredExportOrientation
           : DEFAULT_PREFERENCES.preferredExportOrientation,
+      preferredEmojisEnabled:
+        typeof parsed.preferredEmojisEnabled === 'boolean'
+          ? parsed.preferredEmojisEnabled
+          : DEFAULT_PREFERENCES.preferredEmojisEnabled,
+      preferredHighlightsEnabled:
+        typeof parsed.preferredHighlightsEnabled === 'boolean'
+          ? parsed.preferredHighlightsEnabled
+          : DEFAULT_PREFERENCES.preferredHighlightsEnabled,
       updatedAt:
         typeof parsed.updatedAt === 'number' && !Number.isNaN(parsed.updatedAt)
           ? parsed.updatedAt
@@ -101,14 +124,30 @@ let preferencesCache: UserPreferences | null = null;
 
 const loadPreferences = (): UserPreferences => {
   const storage = getStorage();
-  if (!storage) {
-    return defaultPreferences();
+  const legacyStorage = getLegacyStorage();
+
+  if (storage) {
+    const raw = storage.getItem(STORAGE_KEY);
+    if (raw) {
+      return safeParse(raw);
+    }
   }
-  const raw = storage.getItem(STORAGE_KEY);
-  if (!raw) {
-    return defaultPreferences();
+
+  if (legacyStorage) {
+    const legacyRaw = legacyStorage.getItem(STORAGE_KEY);
+    if (legacyRaw) {
+      const parsed = safeParse(legacyRaw);
+      try {
+        storage?.setItem(STORAGE_KEY, JSON.stringify(parsed));
+        legacyStorage.removeItem(STORAGE_KEY);
+      } catch (error) {
+        console.warn('Failed to migrate preferences from sessionStorage.', error);
+      }
+      return parsed;
+    }
   }
-  return safeParse(raw);
+
+  return defaultPreferences();
 };
 
 const persistPreferences = (next: UserPreferences, { notify } = { notify: true }) => {

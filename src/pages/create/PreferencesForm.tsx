@@ -13,6 +13,8 @@ interface PreferencesFormState {
   preferredCaptionPreset: string;
   preferredExportResolution: number;
   preferredExportOrientation: UserPreferences['preferredExportOrientation'];
+  preferredEmojisEnabled: boolean;
+  preferredHighlightsEnabled: boolean;
 }
 
 const resolutionOptions = [720, 1080, 1440, 2160];
@@ -36,7 +38,9 @@ const PreferencesForm: React.FC = () => {
     preferredLanguage: preferences.preferredLanguage,
     preferredCaptionPreset: toCaptionPresetValue(preferences.preferredCaptionPreset),
     preferredExportResolution: preferences.preferredExportResolution,
-    preferredExportOrientation: preferences.preferredExportOrientation
+    preferredExportOrientation: preferences.preferredExportOrientation,
+    preferredEmojisEnabled: preferences.preferredEmojisEnabled,
+    preferredHighlightsEnabled: preferences.preferredHighlightsEnabled
   }));
 
   useEffect(() => {
@@ -44,7 +48,9 @@ const PreferencesForm: React.FC = () => {
       preferredLanguage: preferences.preferredLanguage,
       preferredCaptionPreset: toCaptionPresetValue(preferences.preferredCaptionPreset),
       preferredExportResolution: preferences.preferredExportResolution,
-      preferredExportOrientation: preferences.preferredExportOrientation
+      preferredExportOrientation: preferences.preferredExportOrientation,
+      preferredEmojisEnabled: preferences.preferredEmojisEnabled,
+      preferredHighlightsEnabled: preferences.preferredHighlightsEnabled
     });
   }, [preferences]);
 
@@ -83,7 +89,9 @@ const PreferencesForm: React.FC = () => {
         ? formState.preferredCaptionPreset
         : null,
       preferredExportResolution: formState.preferredExportResolution,
-      preferredExportOrientation: formState.preferredExportOrientation
+      preferredExportOrientation: formState.preferredExportOrientation,
+      preferredEmojisEnabled: formState.preferredEmojisEnabled,
+      preferredHighlightsEnabled: formState.preferredHighlightsEnabled
     });
     success('Preferences saved', 'New projects will default to your selections.');
   };
@@ -188,6 +196,28 @@ const PreferencesForm: React.FC = () => {
             ))}
           </select>
         </label>
+
+        <fieldset className="space-y-2 text-sm text-slate-200">
+          <legend className="font-medium text-slate-100">Clip enhancements</legend>
+          <label className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              checked={formState.preferredEmojisEnabled}
+              onChange={(event) => handleChange('preferredEmojisEnabled', event.target.checked)}
+            />
+            Enable emojis by default
+          </label>
+          <label className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              checked={formState.preferredHighlightsEnabled}
+              onChange={(event) =>
+                handleChange('preferredHighlightsEnabled', event.target.checked)
+              }
+            />
+            Enable highlights by default
+          </label>
+        </fieldset>
       </div>
 
       <div className="flex flex-wrap items-center gap-3">
@@ -204,4 +234,3 @@ const PreferencesForm: React.FC = () => {
 };
 
 export default PreferencesForm;
-

@@ -1,8 +1,16 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { useOutletContext } from 'react-router-dom';
+import { useNavigate, useOutletContext } from 'react-router-dom';
 import RequireApiKey from '../components/auth/RequireApiKey';
 import Button from '../components/common/Button';
-import { useNotify, usePresetFavorites, usePresetsQuery, filterPresets } from '../hooks';
+import { ApiError } from '../api';
+import { useAuth } from '../providers/AuthProvider';
+import {
+  useNotify,
+  usePresetFavorites,
+  usePresetsQuery,
+  filterPresets,
+  useUserPreferences
+} from '../hooks';
 import { PresetSummary } from '../types';
 
 interface LayoutOutletContext {
@@ -11,8 +19,11 @@ interface LayoutOutletContext {
 
 const PresetsPage: React.FC = () => {
   const { openApiModal } = useOutletContext<LayoutOutletContext>();
-  const { error: notifyError, info } = useNotify();
+  const navigate = useNavigate();
+  const { error: notifyError, info, success } = useNotify();
   const { favorites, isFavorite, toggleFavorite } = usePresetFavorites();
+  const { preferences } = useUserPreferences();
+  const { apiKey, clearApiKey } = useAuth();
 
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(12);
@@ -22,6 +33,12 @@ const PresetsPage: React.FC = () => {
   const presetsQuery = usePresetsQuery({ page, pageSize, search });
   const totalPages = presetsQuery.data?.data.totalPages ?? 1;
   const rawPresets = presetsQuery.data?.data.presets ?? [];
+  const systemPresetCount = useMemo(
+    () => rawPresets.filter((preset) => preset.source === 'system').length,
+    [rawPresets]
+  );
+  const userPresetCount = rawPresets.length - systemPresetCount;
+  const apiKeySnippet = apiKey ? `REAP_API_KEY=${apiKey}` : 'REAP_API_KEY=<your-key-here>';
 
   const displayedPresets = useMemo<PresetSummary[]>(
     () => filterPresets(rawPresets, favoritesOnly, isFavorite, search),
@@ -30,11 +47,32 @@ const PresetsPage: React.FC = () => {
 
   useEffect(() => {
     if (presetsQuery.isError) {
-      const message =
-        presetsQuery.error instanceof Error
-          ? presetsQuery.error.message
-          : 'Unable to load presets. Please try again.';
-      notifyError('Preset fetch failed', message);
+      const error = presetsQuery.error;
+      let title = 'Preset fetch failed';
+      let message = 'Unable to load presets. Please try again.';
+
+      if (error instanceof ApiError) {
+        switch (error.status) {
+          case 401:
+            title = 'Authentication required';
+            message = 'Your API key was rejected. Update the key and retry.';
+            break;
+          case 429:
+            title = 'Rate limit reached';
+            message = 'Too many preset requests. Wait for the reset window before trying again.';
+            break;
+          case 500:
+            title = 'REAP service issue';
+            message = 'The presets endpoint returned an error. Retry shortly.';
+            break;
+          default:
+            message = error.message || message;
+        }
+      } else if (error instanceof Error) {
+        message = error.message;
+      }
+
+      notifyError(title, message);
     }
   }, [presetsQuery.isError, presetsQuery.error, notifyError]);
 
@@ -43,6 +81,40 @@ const PresetsPage: React.FC = () => {
       info('Refreshing preset catalog…');
     }
   }, [presetsQuery.isFetching, info]);
+
+  const maskApiKey = (key: string | null) => {
+    if (!key) {
+      return 'Not connected';
+    }
+    if (key.length <= 8) {
+      return key.replace(/.(?=.{0,4}$)/g, '•');
+    }
+    return `${key.slice(0, 4)}••••${key.slice(-4)}`;
+  };
+
+  const handleCopyApiKey = async () => {
+    if (!apiKey) {
+      info('No API key set', 'Add your key to copy it.');
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(apiKey);
+      success('API key copied', 'Paste it into your integration or environment variable.');
+    } catch (clipboardError) {
+      console.error('Failed to copy API key', clipboardError);
+      notifyError('Copy failed', 'Unable to copy the API key. Copy it manually from the modal.');
+    }
+  };
+
+  const handleCopySnippet = async () => {
+    try {
+      await navigator.clipboard.writeText(apiKeySnippet);
+      success('Snippet copied', 'Add it to your .env or CI secrets.');
+    } catch (clipboardError) {
+      console.error('Failed to copy API snippet', clipboardError);
+      notifyError('Copy failed', 'Unable to copy the snippet. Copy it manually.');
+    }
+  };
 
   return (
     <div className="space-y-6">
@@ -63,6 +135,106 @@ const PresetsPage: React.FC = () => {
         </div>
       </div>
       <RequireApiKey onRequestKey={openApiModal}>
+        <div className="grid gap-4 lg:grid-cols-3">
+          <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
+            <div className="flex items-start justify-between">
+              <div>
+                <p className="text-xs uppercase tracking-wide text-slate-500">API key</p>
+                <p className="mt-1 text-base font-semibold text-slate-100">{maskApiKey(apiKey)}</p>
+              </div>
+              <div className="flex gap-2">
+                <Button variant="ghost" className="px-3 text-xs" onClick={handleCopyApiKey}>
+                  Copy key
+                </Button>
+                <Button variant="ghost" className="px-3 text-xs" onClick={openApiModal}>
+                  Manage
+                </Button>
+              </div>
+            </div>
+            <div className="mt-3 rounded-xl border border-slate-800 bg-slate-950/50 p-3 text-xs text-slate-300">
+              <div className="flex items-center justify-between">
+                <p className="font-semibold text-slate-200">.env example</p>
+                <Button variant="ghost" className="px-2 text-[11px]" onClick={handleCopySnippet}>
+                  Copy snippet
+                </Button>
+              </div>
+              <pre className="mt-2 overflow-x-auto rounded-lg bg-slate-950/80 p-2 text-[11px] text-slate-200">
+                <code>{apiKeySnippet}</code>
+              </pre>
+              {apiKey && (
+                <button
+                  type="button"
+                  className="mt-3 text-[11px] text-amber-300 underline"
+                  onClick={() => {
+                    clearApiKey();
+                    info('API key cleared', 'Protected routes will prompt for a fresh key.');
+                  }}
+                >
+                  Remove key from this device
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
+            <p className="text-xs uppercase tracking-wide text-slate-500">Preferred defaults</p>
+            <h3 className="mt-1 text-base font-semibold text-slate-100">Creation presets</h3>
+            <ul className="mt-3 space-y-2 text-sm text-slate-300">
+              <li>
+                <span className="font-semibold text-slate-100">Language:</span> {preferences.preferredLanguage || 'en-US'}
+              </li>
+              <li>
+                <span className="font-semibold text-slate-100">Caption preset:</span>{' '}
+                {preferences.preferredCaptionPreset ?? 'None'}
+              </li>
+              <li>
+                <span className="font-semibold text-slate-100">Export:</span>{' '}
+                {preferences.preferredExportResolution}p · {preferences.preferredExportOrientation}
+              </li>
+              <li>
+                <span className="font-semibold text-slate-100">Caption extras:</span>{' '}
+                {preferences.preferredEmojisEnabled || preferences.preferredHighlightsEnabled
+                  ? [
+                      preferences.preferredEmojisEnabled ? 'Emojis' : null,
+                      preferences.preferredHighlightsEnabled ? 'Highlights' : null
+                    ]
+                      .filter(Boolean)
+                      .join(', ')
+                  : 'Disabled'}
+              </li>
+            </ul>
+            <Button
+              variant="ghost"
+              className="mt-3 px-3 text-xs"
+              onClick={() => navigate('/create?tab=settings')}
+            >
+              Open Create &gt; Settings
+            </Button>
+          </div>
+
+          <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
+            <p className="text-xs uppercase tracking-wide text-slate-500">Preset catalog</p>
+            <h3 className="mt-1 text-base font-semibold text-slate-100">{rawPresets.length} presets loaded</h3>
+            <dl className="mt-3 space-y-2 text-sm text-slate-300">
+              <div className="flex items-center justify-between">
+                <dt>System presets</dt>
+                <dd className="font-semibold text-slate-100">{systemPresetCount}</dd>
+              </div>
+              <div className="flex items-center justify-between">
+                <dt>Workspace presets</dt>
+                <dd className="font-semibold text-slate-100">{userPresetCount}</dd>
+              </div>
+              <div className="flex items-center justify-between">
+                <dt>Favorites</dt>
+                <dd className="font-semibold text-slate-100">{favorites.length}</dd>
+              </div>
+            </dl>
+            <p className="mt-3 text-xs text-slate-500">
+              Use favorites to surface go-to styles during clip creation. System presets remain read-only.
+            </p>
+          </div>
+        </div>
+
         <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
           <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
             <div className="flex flex-wrap items-center gap-3">

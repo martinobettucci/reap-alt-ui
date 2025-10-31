@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useCallback } from 'react';
+import React, { useEffect, useMemo, useRef, useCallback, useState } from 'react';
 import { useNavigate, useOutletContext, useParams } from 'react-router-dom';
 import { Button, RequireApiKey } from '../components';
 import {
@@ -9,6 +9,7 @@ import {
   useNotify
 } from '../hooks';
 import { ProjectClip, ProjectDetails, ProjectStatus } from '../types';
+import { getViralityBadge } from '../utils';
 
 interface LayoutOutletContext {
   openApiModal: () => void;
@@ -244,6 +245,10 @@ const ProjectDetailPage: React.FC = () => {
   const pollTimeoutRef = useRef<number | null>(null);
   const pollStepRef = useRef(0);
   const clipsRefetchedRef = useRef(false);
+  const [clipsExpanded, setClipsExpanded] = useState(false);
+  const [captionAssetsExpanded, setCaptionAssetsExpanded] = useState(false);
+  const [dubbingAssetsExpanded, setDubbingAssetsExpanded] = useState(false);
+  const [otherAssetsExpanded, setOtherAssetsExpanded] = useState(false);
 
   const detailsQuery = useProjectDetailsQuery(projectId ?? null);
   const statusQuery = useProjectStatusPolling(projectId ?? null, {
@@ -256,6 +261,15 @@ const ProjectDetailPage: React.FC = () => {
   const captionAssets = useMemo(() => buildCaptionAssets(project), [project]);
   const dubbingAssets = useMemo(() => buildDubbingAssets(project), [project]);
   const otherAssets = useMemo(() => buildOtherAssets(project), [project]);
+  const MAX_COLLAPSED_ITEMS = 4;
+  const displayedCaptionAssets = useMemo(
+    () => (captionAssetsExpanded ? captionAssets : captionAssets.slice(0, MAX_COLLAPSED_ITEMS)),
+    [captionAssets, captionAssetsExpanded]
+  );
+  const displayedDubbingAssets = useMemo(
+    () => (dubbingAssetsExpanded ? dubbingAssets : dubbingAssets.slice(0, MAX_COLLAPSED_ITEMS)),
+    [dubbingAssets, dubbingAssetsExpanded]
+  );
 
   const shouldLoadClips = useMemo(() => {
     if (!project) {
@@ -294,6 +308,12 @@ const ProjectDetailPage: React.FC = () => {
     });
     return links;
   }, [clipsQuery.data]);
+  const detailsRateLimit = detailsQuery.data?.rateLimit;
+  const statusRateLimit = statusQuery.data?.rateLimit;
+  const clipsRateLimit = clipsQuery.data?.rateLimit;
+  const statusRateLimited = statusRateLimit?.remaining === 0;
+  const detailsRateLimited = detailsRateLimit?.remaining === 0;
+  const clipsRateLimited = clipsRateLimit?.remaining === 0;
   const primaryAssets = useMemo(() => {
     if (!project) {
       return [];
@@ -365,6 +385,13 @@ const ProjectDetailPage: React.FC = () => {
     const primaryKeys = new Set(primaryAssets.map((asset) => asset.key));
     return otherAssets.filter((asset) => !primaryKeys.has(asset.key));
   }, [otherAssets, primaryAssets, project]);
+  const displayedAdditionalAssets = useMemo(
+    () =>
+      otherAssetsExpanded
+        ? additionalAssets
+        : additionalAssets.slice(0, MAX_COLLAPSED_ITEMS),
+    [additionalAssets, otherAssetsExpanded]
+  );
   const clipDurationRanges = useMemo(() => {
     if (!project?.clipDurations) {
       return [];
@@ -463,6 +490,12 @@ const ProjectDetailPage: React.FC = () => {
       clipsRefetchedRef.current = false;
     }
   }, [currentStatus, shouldLoadClips, clipsQuery.refetch]);
+  useEffect(() => {
+    setClipsExpanded(false);
+    setCaptionAssetsExpanded(false);
+    setDubbingAssetsExpanded(false);
+    setOtherAssetsExpanded(false);
+  }, [projectId]);
   const handleCopyLink = useCallback(
     async (url: string) => {
       try {
@@ -499,180 +532,218 @@ const ProjectDetailPage: React.FC = () => {
       );
     }
 
+    const visibleClips = clipsExpanded ? clips : clips.slice(0, 6);
+
     return (
-      <div className={clipsGridColumns}>
-        {clips.map((clip) => {
-          const clipMetadata = (clip.metadata ?? null) as {
-            width?: number;
-            height?: number;
-            aspectRatio?: string;
-            size?: number;
-            bitrate?: number;
-            fps?: number;
-            resolution?: number;
-          } | null;
-          const clipEnableEmojis = clip.enableEmojies ?? clip.enableEmojis ?? false;
-          const clipTranslations = clip.translationLanguages ?? [];
-          const captionsUrl = clip.clipWithCaptionsUrl ?? null;
-          return (
-            <div key={clip.id} className="rounded-xl border border-slate-800 bg-slate-900/60 p-4">
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <h4 className="text-sm font-semibold text-slate-100">{clip.title ?? 'Clip'}</h4>
-                  <p className="text-xs text-slate-400">{formatDuration(clip.duration)}</p>
+      <>
+        <div className={clipsGridColumns}>
+          {visibleClips.map((clip) => {
+            const clipMetadata = (clip.metadata ?? null) as {
+              width?: number;
+              height?: number;
+              aspectRatio?: string;
+              size?: number;
+              bitrate?: number;
+              fps?: number;
+              resolution?: number;
+            } | null;
+            const clipEnableEmojis = clip.enableEmojies ?? clip.enableEmojis ?? false;
+            const clipTranslations = clip.translationLanguages ?? [];
+            const captionsUrl = clip.clipWithCaptionsUrl ?? null;
+            const viralityBadge = getViralityBadge(clip.viralityScore);
+            const hasViralityScore =
+              typeof clip.viralityScore === 'number' && !Number.isNaN(clip.viralityScore);
+            return (
+              <div key={clip.id} className="rounded-xl border border-slate-800 bg-slate-900/60 p-4">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <h4 className="text-sm font-semibold text-slate-100">{clip.title ?? 'Clip'}</h4>
+                    <p className="text-xs text-slate-400">{formatDuration(clip.duration)}</p>
+                  </div>
+                  {hasViralityScore && (
+                    <span
+                      className={`inline-flex items-center gap-1 rounded-full px-2 py-1 text-xs font-semibold ${viralityBadge.className}`}
+                      title={`${viralityBadge.description} (score ${clip.viralityScore?.toFixed(1)})`}
+                    >
+                      {viralityBadge.label}
+                      <span className="text-[11px] font-normal text-slate-200/80">
+                        {clip.viralityScore?.toFixed(1)}
+                      </span>
+                    </span>
+                  )}
                 </div>
-                {clip.viralityScore !== null && (
-                  <span className="inline-flex items-center rounded-full bg-brand-500/15 px-2 py-1 text-xs font-semibold text-brand-200">
-                    Score {clip.viralityScore?.toFixed(1)}
-                  </span>
+                <div className="mt-4 space-y-2 text-xs text-slate-400">
+                  <div>
+                    <span className="font-semibold text-slate-300">Primary URL:</span>{' '}
+                    {clip.clipUrl ? (
+                      <a
+                        href={clip.clipUrl}
+                        className="break-all text-brand-300 underline"
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        {clip.clipUrl}
+                      </a>
+                    ) : (
+                      '—'
+                    )}
+                  </div>
+                  {clip.clipUrl && (
+                    <video
+                      controls
+                      preload="metadata"
+                      playsInline
+                      src={clip.clipUrl}
+                      className="w-full rounded-lg border border-slate-800 bg-slate-950"
+                    >
+                      Your browser does not support the video element.
+                    </video>
+                  )}
+                  {captionsUrl && (
+                    <p>
+                      <span className="font-semibold text-slate-300">Captions URL:</span>{' '}
+                      <a
+                        href={captionsUrl}
+                        className="break-all text-brand-300 underline"
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        {captionsUrl}
+                      </a>
+                    </p>
+                  )}
+                  <p>
+                    <span className="font-semibold text-slate-300">Topic:</span> {clip.topic ?? '—'}
+                  </p>
+                  <p>
+                    <span className="font-semibold text-slate-300">Caption:</span> {clip.caption ?? '—'}
+                  </p>
+                  <p>
+                    <span className="font-semibold text-slate-300">Language:</span> {clip.language ?? '—'}
+                  </p>
+                  <p>
+                    <span className="font-semibold text-slate-300">Translations:</span>{' '}
+                    {clipTranslations.length > 0 ? clipTranslations.join(', ') : '—'}
+                  </p>
+                  <p>
+                    <span className="font-semibold text-slate-300">Window:</span>{' '}
+                    {`${formatSecondsAsClock(clip.startTime)} → ${formatSecondsAsClock(clip.endTime)}`}
+                  </p>
+                  <p>
+                    <span className="font-semibold text-slate-300">Orientation &amp; quality:</span>{' '}
+                    {(clip.exportOrientation ?? 'Default').toString()} ·{' '}
+                    {clip.exportResolution ? `${clip.exportResolution}p` : 'Original resolution'}
+                  </p>
+                  <p>
+                    <span className="font-semibold text-slate-300">Captions:</span>{' '}
+                    {clip.enableCaptions ? 'Enabled' : 'Disabled'}
+                    {clip.captionsPreset ? ` • ${clip.captionsPreset}` : ''}
+                    {clipEnableEmojis || clip.enableHighlights ? (
+                      <>
+                        {' '}
+                        (
+                        {[clipEnableEmojis ? 'Emojis' : null, clip.enableHighlights ? 'Highlights' : null]
+                          .filter(Boolean)
+                          .join(', ')}
+                        )
+                      </>
+                    ) : null}
+                  </p>
+                </div>
+                {clipMetadata && (
+                  <div className="mt-3 flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
+                    {typeof clipMetadata.width === 'number' &&
+                      typeof clipMetadata.height === 'number' && (
+                        <span>
+                          {clipMetadata.width}×{clipMetadata.height}
+                        </span>
+                      )}
+                    {typeof clipMetadata.aspectRatio === 'string' && (
+                      <span>Aspect {clipMetadata.aspectRatio}</span>
+                    )}
+                    {typeof clipMetadata.resolution === 'number' && (
+                      <span>{clipMetadata.resolution}p</span>
+                    )}
+                    {typeof clipMetadata.fps === 'number' && <span>{clipMetadata.fps} fps</span>}
+                    {typeof clipMetadata.bitrate === 'number' && (
+                      <span>{formatBitrate(clipMetadata.bitrate)}</span>
+                    )}
+                    {typeof clipMetadata.size === 'number' && (
+                      <span>{formatBytes(clipMetadata.size)}</span>
+                    )}
+                  </div>
                 )}
-              </div>
-              <div className="mt-4 space-y-2 text-xs text-slate-400">
-                <p>
-                  <span className="font-semibold text-slate-300">Primary URL:</span>{' '}
+                <div className="mt-4 flex flex-wrap items-center gap-2">
                   {clip.clipUrl ? (
                     <a
                       href={clip.clipUrl}
-                      className="break-all text-brand-300 underline"
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      {clip.clipUrl}
-                    </a>
-                  ) : (
-                    '—'
-                  )}
-                </p>
-                {captionsUrl && (
-                  <p>
-                    <span className="font-semibold text-slate-300">Captions URL:</span>{' '}
-                    <a
-                      href={captionsUrl}
-                      className="break-all text-brand-300 underline"
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      {captionsUrl}
-                    </a>
-                  </p>
-                )}
-                <p>
-                  <span className="font-semibold text-slate-300">Topic:</span> {clip.topic ?? '—'}
-                </p>
-                <p>
-                  <span className="font-semibold text-slate-300">Caption:</span> {clip.caption ?? '—'}
-                </p>
-                <p>
-                  <span className="font-semibold text-slate-300">Language:</span> {clip.language ?? '—'}
-                </p>
-                <p>
-                  <span className="font-semibold text-slate-300">Translations:</span>{' '}
-                  {clipTranslations.length > 0 ? clipTranslations.join(', ') : '—'}
-                </p>
-                <p>
-                  <span className="font-semibold text-slate-300">Window:</span>{' '}
-                  {`${formatSecondsAsClock(clip.startTime)} → ${formatSecondsAsClock(clip.endTime)}`}
-                </p>
-                <p>
-                  <span className="font-semibold text-slate-300">Orientation &amp; quality:</span>{' '}
-                  {(clip.exportOrientation ?? 'Default').toString()} ·{' '}
-                  {clip.exportResolution ? `${clip.exportResolution}p` : 'Original resolution'}
-                </p>
-                <p>
-                  <span className="font-semibold text-slate-300">Captions:</span>{' '}
-                  {clip.enableCaptions ? 'Enabled' : 'Disabled'}
-                  {clip.captionsPreset ? ` • ${clip.captionsPreset}` : ''}
-                  {clipEnableEmojis || clip.enableHighlights ? (
-                    <>
-                      {' '}
-                      (
-                      {[clipEnableEmojis ? 'Emojis' : null, clip.enableHighlights ? 'Highlights' : null]
-                        .filter(Boolean)
-                        .join(', ')}
-                      )
-                    </>
-                  ) : null}
-                </p>
-              </div>
-              {clipMetadata && (
-                <div className="mt-3 flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
-                  {typeof clipMetadata.width === 'number' &&
-                    typeof clipMetadata.height === 'number' && (
-                      <span>
-                        {clipMetadata.width}×{clipMetadata.height}
-                      </span>
-                    )}
-                  {typeof clipMetadata.aspectRatio === 'string' && (
-                    <span>Aspect {clipMetadata.aspectRatio}</span>
-                  )}
-                  {typeof clipMetadata.resolution === 'number' && (
-                    <span>{clipMetadata.resolution}p</span>
-                  )}
-                  {typeof clipMetadata.fps === 'number' && <span>{clipMetadata.fps} fps</span>}
-                  {typeof clipMetadata.bitrate === 'number' && (
-                    <span>{formatBitrate(clipMetadata.bitrate)}</span>
-                  )}
-                  {typeof clipMetadata.size === 'number' && (
-                    <span>{formatBytes(clipMetadata.size)}</span>
-                  )}
-                </div>
-              )}
-              <div className="mt-4 flex flex-wrap items-center gap-2">
-                {clip.clipUrl ? (
-                  <a
-                    href={clip.clipUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className={assetActionButtonClasses}
-                  >
-                    Download clip
-                  </a>
-                ) : (
-                  <button
-                    type="button"
-                    className={assetActionButtonClasses}
-                    disabled
-                    title="Asset pending completion"
-                  >
-                    Download clip
-                  </button>
-                )}
-                {clip.clipUrl && (
-                  <button
-                    type="button"
-                    className={assetActionButtonClasses}
-                    onClick={() => handleCopyLink(clip.clipUrl)}
-                  >
-                    Copy clip link
-                  </button>
-                )}
-                {captionsUrl && (
-                  <>
-                    <a
-                      href={captionsUrl}
                       target="_blank"
                       rel="noreferrer"
                       className={assetActionButtonClasses}
                     >
-                      Download captions clip
+                      Download clip
                     </a>
+                  ) : (
                     <button
                       type="button"
                       className={assetActionButtonClasses}
-                      onClick={() => handleCopyLink(captionsUrl)}
+                      disabled
+                      title="Asset pending completion"
                     >
-                      Copy captions link
+                      Download clip
                     </button>
-                  </>
-                )}
+                  )}
+                  {clip.clipUrl && (
+                    <button
+                      type="button"
+                      className={assetActionButtonClasses}
+                      onClick={() => handleCopyLink(clip.clipUrl)}
+                    >
+                      Copy clip link
+                    </button>
+                  )}
+                  {captionsUrl && (
+                    <>
+                      <a
+                        href={captionsUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className={assetActionButtonClasses}
+                      >
+                        Download captions clip
+                      </a>
+                      <button
+                        type="button"
+                        className={assetActionButtonClasses}
+                        onClick={() => handleCopyLink(captionsUrl)}
+                      >
+                        Copy captions link
+                      </button>
+                    </>
+                  )}
+                </div>
+                <div className="mt-4 text-[11px] text-slate-500">
+                  Created {formatTimestamp(clip.createdAt)} • Updated {formatTimestamp(clip.updatedAt)}
+                </div>
               </div>
-              <div className="mt-4 text-[11px] text-slate-500">
-                Created {formatTimestamp(clip.createdAt)} • Updated {formatTimestamp(clip.updatedAt)}
-              </div>
-            </div>
           );
-        })}
-      </div>
+          })}
+        </div>
+        {clips.length > visibleClips.length && (
+          <div className="mt-4 text-center">
+            <Button variant="ghost" onClick={() => setClipsExpanded(true)}>
+              Show all {clips.length} clips
+            </Button>
+          </div>
+        )}
+        {clipsExpanded && clips.length > 6 && (
+          <div className="mt-2 text-center">
+            <Button variant="ghost" onClick={() => setClipsExpanded(false)}>
+              Collapse clips
+            </Button>
+          </div>
+        )}
+      </>
     );
   };
 
@@ -691,15 +762,40 @@ const ProjectDetailPage: React.FC = () => {
 
       <RequireApiKey onRequestKey={openApiModal}>
         {detailsQuery.isLoading ? (
-          <div className="space-y-4">
+          <div className="space-y-6">
             <div className="h-8 w-64 animate-pulse rounded bg-slate-800/80" />
-            <div className="h-32 animate-pulse rounded-xl border border-slate-800 bg-slate-900/70" />
+            <div className="grid gap-6 lg:grid-cols-[minmax(0,320px)_1fr]">
+              <div className="space-y-4">
+                <div className="aspect-video animate-pulse rounded-2xl border border-slate-800 bg-slate-900/60" />
+                <div className="h-28 animate-pulse rounded-xl border border-slate-800 bg-slate-900/60" />
+              </div>
+              <div className="space-y-4">
+                <div className="h-20 animate-pulse rounded-xl border border-slate-800 bg-slate-900/60" />
+                <div className="h-24 animate-pulse rounded-xl border border-slate-800 bg-slate-900/60" />
+              </div>
+            </div>
+            <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-5">
+              <div className="grid gap-4 md:grid-cols-2">
+                {Array.from({ length: 4 }).map((_, index) => (
+                  <div key={index} className="h-20 animate-pulse rounded-xl border border-slate-800 bg-slate-900/50" />
+                ))}
+              </div>
+            </div>
           </div>
         ) : detailsQuery.isError ? (
           <div className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-200">
-            {detailsQuery.error instanceof Error
-              ? detailsQuery.error.message
-              : 'Failed to load project details.'}
+            <p>
+              {detailsQuery.error instanceof Error
+                ? detailsQuery.error.message
+                : 'Failed to load project details.'}
+            </p>
+            <Button
+              variant="ghost"
+              className="mt-3 px-3 text-xs text-rose-100"
+              onClick={() => detailsQuery.refetch()}
+            >
+              Retry request
+            </Button>
           </div>
         ) : !project ? (
           <div className="rounded-lg border border-slate-800 bg-slate-900/70 px-4 py-6 text-sm text-slate-300">
@@ -800,6 +896,11 @@ const ProjectDetailPage: React.FC = () => {
                         {statusQuery.isFetching && <span className="ml-2 text-amber-300">Polling…</span>}
                       </li>
                     </ul>
+                    {(statusRateLimited || detailsRateLimited) && (
+                      <p className="mt-3 inline-flex items-center rounded-full bg-amber-500/10 px-3 py-1 text-[11px] font-medium text-amber-200">
+                        API rate limit reached — automatic refresh paused. Retry after the reset window.
+                      </p>
+                    )}
                   </div>
                 </div>
               </div>
@@ -998,47 +1099,86 @@ const ProjectDetailPage: React.FC = () => {
                   )}
                 </div>
               </div>
+              {(clipsRateLimited || detailsRateLimited) && (
+                <div className="mt-3 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
+                  Asset data may be stale until the API rate limit resets. Try refreshing later for the latest outputs.
+                </div>
+              )}
               {primaryAssets.length > 0 && (
                 <div className="mt-4 rounded-xl border border-slate-800 bg-slate-900/60 p-4 text-xs text-slate-300">
                   <h3 className="text-base font-semibold text-slate-100">Primary assets</h3>
                   <ul className="mt-3 space-y-2">
-                    {primaryAssets.map((asset) => (
-                      <li
-                        key={asset.key}
-                        className="flex flex-col gap-2 rounded-lg border border-slate-800 bg-slate-950/40 p-3 md:flex-row md:items-center md:justify-between"
-                      >
-                        <div>
-                          <p className="text-sm font-semibold text-slate-100">{asset.label}</p>
-                          <p className="mt-1 break-all text-[11px] text-slate-500">{asset.url}</p>
-                        </div>
-                        <div className="flex flex-wrap items-center gap-2">
-                          <a
-                            href={asset.url}
-                            target="_blank"
-                            rel="noreferrer"
-                            className={assetActionButtonClasses}
-                          >
-                            Download
-                          </a>
-                          <button
-                            type="button"
-                            className={assetActionButtonClasses}
-                            onClick={() => handleCopyLink(asset.url)}
-                          >
-                            Copy link
-                          </button>
-                        </div>
-                      </li>
-                    ))}
+                    {primaryAssets.map((asset) => {
+                      const isProcessedVideo = asset.key === 'videoFile';
+                      const isProcessedAudio = asset.key === 'audioFile';
+                      return (
+                        <li
+                          key={asset.key}
+                          className="flex flex-col gap-2 rounded-lg border border-slate-800 bg-slate-950/40 p-3 md:flex-row md:items-start md:justify-between md:gap-4"
+                        >
+                          <div className="flex-1">
+                            <p className="text-sm font-semibold text-slate-100">{asset.label}</p>
+                            <p className="mt-1 break-all text-[11px] text-slate-500">{asset.url}</p>
+                            {isProcessedVideo && (
+                              <video
+                                controls
+                                preload="metadata"
+                                playsInline
+                                src={asset.url}
+                                className="mt-3 w-full max-w-xl rounded-lg border border-slate-800 bg-slate-950"
+                              >
+                                Your browser does not support the video element.
+                              </video>
+                            )}
+                            {isProcessedAudio && (
+                              <audio
+                                controls
+                                preload="metadata"
+                                src={asset.url}
+                                className="mt-3 w-full max-w-xl"
+                              >
+                                Your browser does not support the audio element.
+                              </audio>
+                            )}
+                          </div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <a
+                              href={asset.url}
+                              target="_blank"
+                              rel="noreferrer"
+                              className={assetActionButtonClasses}
+                            >
+                              Download
+                            </a>
+                            <button
+                              type="button"
+                              className={assetActionButtonClasses}
+                              onClick={() => handleCopyLink(asset.url)}
+                            >
+                              Copy link
+                            </button>
+                          </div>
+                        </li>
+                      );
+                    })}
                   </ul>
                 </div>
               )}
               {project.projectType === 'clipping' ? (
                 clipsQuery.isError ? (
                   <div className="mt-4 rounded-lg border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-200">
-                    {clipsQuery.error instanceof Error
-                      ? clipsQuery.error.message
-                      : 'Failed to load clips.'}
+                    <p>
+                      {clipsQuery.error instanceof Error
+                        ? clipsQuery.error.message
+                        : 'Failed to load clips.'}
+                    </p>
+                    <Button
+                      variant="ghost"
+                      className="mt-3 px-3 text-xs text-rose-100"
+                      onClick={() => clipsQuery.refetch()}
+                    >
+                      Retry clip fetch
+                    </Button>
                   </div>
                 ) : clipsQuery.isLoading || clipsQuery.isFetching ? (
                   <div className="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
@@ -1115,42 +1255,58 @@ const ProjectDetailPage: React.FC = () => {
                     <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-4">
                       <h3 className="text-base font-semibold text-slate-100">Dubbed tracks</h3>
                       {dubbingAssets.length > 0 ? (
-                        <ul className="mt-3 space-y-3">
-                          {dubbingAssets.map((asset) => (
-                            <li
-                              key={asset.key}
-                              className="flex flex-col gap-2 rounded-lg border border-slate-800 bg-slate-950/40 p-3"
-                            >
-                              <div className="flex items-start justify-between gap-3">
-                                <div>
-                                  <p className="text-sm font-semibold text-slate-100">
-                                    {asset.label}
-                                  </p>
-                                  <p className="mt-1 break-all text-xs text-slate-500">
-                                    {asset.url}
-                                  </p>
+                        <>
+                          <ul className="mt-3 space-y-3">
+                            {displayedDubbingAssets.map((asset) => (
+                              <li
+                                key={asset.key}
+                                className="flex flex-col gap-2 rounded-lg border border-slate-800 bg-slate-950/40 p-3"
+                              >
+                                <div className="flex items-start justify-between gap-3">
+                                  <div>
+                                    <p className="text-sm font-semibold text-slate-100">
+                                      {asset.label}
+                                    </p>
+                                    <p className="mt-1 break-all text-xs text-slate-500">
+                                      {asset.url}
+                                    </p>
+                                  </div>
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <a
+                                      href={asset.url}
+                                      target="_blank"
+                                      rel="noreferrer"
+                                      className={assetActionButtonClasses}
+                                    >
+                                      Download
+                                    </a>
+                                    <button
+                                      type="button"
+                                      className={assetActionButtonClasses}
+                                      onClick={() => handleCopyLink(asset.url)}
+                                    >
+                                      Copy link
+                                    </button>
+                                  </div>
                                 </div>
-                                <div className="flex flex-wrap items-center gap-2">
-                                  <a
-                                    href={asset.url}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                    className={assetActionButtonClasses}
-                                  >
-                                    Download
-                                  </a>
-                                  <button
-                                    type="button"
-                                    className={assetActionButtonClasses}
-                                    onClick={() => handleCopyLink(asset.url)}
-                                  >
-                                    Copy link
-                                  </button>
-                                </div>
-                              </div>
-                            </li>
-                          ))}
-                        </ul>
+                              </li>
+                            ))}
+                          </ul>
+                          {dubbingAssets.length > displayedDubbingAssets.length && (
+                            <div className="mt-3 text-center">
+                              <Button variant="ghost" onClick={() => setDubbingAssetsExpanded(true)}>
+                                Show all {dubbingAssets.length} dubbed assets
+                              </Button>
+                            </div>
+                          )}
+                          {dubbingAssetsExpanded && dubbingAssets.length > MAX_COLLAPSED_ITEMS && (
+                            <div className="mt-2 text-center">
+                              <Button variant="ghost" onClick={() => setDubbingAssetsExpanded(false)}>
+                                Collapse dubbed assets
+                              </Button>
+                            </div>
+                          )}
+                        </>
                       ) : (
                         <p className="mt-2 text-slate-400">
                           Dubbed assets will appear here once processing completes.
@@ -1163,55 +1319,71 @@ const ProjectDetailPage: React.FC = () => {
                     <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-4">
                       <h3 className="text-base font-semibold text-slate-100">Caption files</h3>
                       {captionAssets.length > 0 ? (
-                        <div className="mt-3 overflow-x-auto">
-                          <table className="min-w-full divide-y divide-slate-800 text-xs">
-                            <thead>
-                              <tr className="text-left text-slate-400">
-                                <th className="px-3 py-2 font-medium">Format</th>
-                                <th className="px-3 py-2 font-medium">File</th>
-                                <th className="px-3 py-2 font-medium">Actions</th>
-                              </tr>
-                            </thead>
-                            <tbody className="divide-y divide-slate-800 text-slate-200">
-                              {captionAssets.map((asset) => (
-                                <tr key={asset.key}>
-                                  <td className="px-3 py-2 font-semibold text-slate-100">
-                                    {asset.format}
-                                  </td>
-                                  <td className="px-3 py-2">
-                                    <a
-                                      href={asset.url}
-                                      target="_blank"
-                                      rel="noreferrer"
-                                      className="break-all text-brand-300 underline"
-                                    >
-                                      {asset.label}
-                                    </a>
-                                  </td>
-                                  <td className="px-3 py-2">
-                                    <div className="flex flex-wrap items-center gap-2">
+                        <>
+                          <div className="mt-3 overflow-x-auto">
+                            <table className="min-w-full divide-y divide-slate-800 text-xs">
+                              <thead>
+                                <tr className="text-left text-slate-400">
+                                  <th className="px-3 py-2 font-medium">Format</th>
+                                  <th className="px-3 py-2 font-medium">File</th>
+                                  <th className="px-3 py-2 font-medium">Actions</th>
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-slate-800 text-slate-200">
+                                {displayedCaptionAssets.map((asset) => (
+                                  <tr key={asset.key}>
+                                    <td className="px-3 py-2 font-semibold text-slate-100">
+                                      {asset.format}
+                                    </td>
+                                    <td className="px-3 py-2">
                                       <a
                                         href={asset.url}
                                         target="_blank"
                                         rel="noreferrer"
-                                        className={assetActionButtonClasses}
+                                        className="break-all text-brand-300 underline"
                                       >
-                                        Download
+                                        {asset.label}
                                       </a>
-                                      <button
-                                        type="button"
-                                        className={assetActionButtonClasses}
-                                        onClick={() => handleCopyLink(asset.url)}
-                                      >
-                                        Copy link
-                                      </button>
-                                    </div>
-                                  </td>
-                                </tr>
-                              ))}
-                            </tbody>
-                          </table>
-                        </div>
+                                    </td>
+                                    <td className="px-3 py-2">
+                                      <div className="flex flex-wrap items-center gap-2">
+                                        <a
+                                          href={asset.url}
+                                          target="_blank"
+                                          rel="noreferrer"
+                                          className={assetActionButtonClasses}
+                                        >
+                                          Download
+                                        </a>
+                                        <button
+                                          type="button"
+                                          className={assetActionButtonClasses}
+                                          onClick={() => handleCopyLink(asset.url)}
+                                        >
+                                          Copy link
+                                        </button>
+                                      </div>
+                                    </td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                          {captionAssets.length > displayedCaptionAssets.length && (
+                            <div className="mt-3 text-center">
+                              <Button variant="ghost" onClick={() => setCaptionAssetsExpanded(true)}>
+                                Show all {captionAssets.length} caption files
+                              </Button>
+                            </div>
+                          )}
+                          {captionAssetsExpanded && captionAssets.length > MAX_COLLAPSED_ITEMS && (
+                            <div className="mt-2 text-center">
+                              <Button variant="ghost" onClick={() => setCaptionAssetsExpanded(false)}>
+                                Collapse caption files
+                              </Button>
+                            </div>
+                          )}
+                        </>
                       ) : (
                         <p className="mt-2 text-slate-400">
                           Caption files are not yet available. They will surface here when the API delivers
@@ -1225,7 +1397,7 @@ const ProjectDetailPage: React.FC = () => {
                     <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-4">
                       <h3 className="text-base font-semibold text-slate-100">Additional assets</h3>
                       <ul className="mt-3 space-y-2 text-xs text-slate-300">
-                        {additionalAssets.map((asset) => (
+                        {displayedAdditionalAssets.map((asset) => (
                           <li
                             key={asset.key}
                             className="flex flex-col gap-2 rounded-lg border border-slate-800 bg-slate-950/40 p-3"
@@ -1256,6 +1428,20 @@ const ProjectDetailPage: React.FC = () => {
                           </li>
                         ))}
                       </ul>
+                      {additionalAssets.length > displayedAdditionalAssets.length && (
+                        <div className="mt-3 text-center">
+                          <Button variant="ghost" onClick={() => setOtherAssetsExpanded(true)}>
+                            Show all {additionalAssets.length} assets
+                          </Button>
+                        </div>
+                      )}
+                      {otherAssetsExpanded && additionalAssets.length > MAX_COLLAPSED_ITEMS && (
+                        <div className="mt-2 text-center">
+                          <Button variant="ghost" onClick={() => setOtherAssetsExpanded(false)}>
+                            Collapse assets
+                          </Button>
+                        </div>
+                      )}
                     </div>
                   )}
 

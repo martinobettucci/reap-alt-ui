@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { useOutletContext } from 'react-router-dom';
+import React, { useEffect, useMemo, useState } from 'react';
+import { useLocation, useNavigate, useOutletContext } from 'react-router-dom';
 import RequireApiKey from '../components/auth/RequireApiKey';
 import Button from '../components/common/Button';
 import ClipsForm from './create/ClipsForm';
@@ -12,9 +12,36 @@ interface LayoutOutletContext {
   openApiModal: () => void;
 }
 
+type CreateTab = 'clips' | 'reframe' | 'dubbing' | 'settings';
+
+const resolveTab = (value: string | null): CreateTab => {
+  if (value === 'reframe' || value === 'dubbing' || value === 'settings') {
+    return value;
+  }
+  return 'clips';
+};
+
 const CreatePage: React.FC = () => {
   const { openApiModal } = useOutletContext<LayoutOutletContext>();
-  const [activeTab, setActiveTab] = useState<'clips' | 'reframe' | 'dubbing' | 'settings'>('clips');
+  const navigate = useNavigate();
+  const location = useLocation();
+  const initialTab = useMemo(() => {
+    const params = new URLSearchParams(location.search);
+    return resolveTab(params.get('tab'));
+  }, [location.search]);
+  const [activeTab, setActiveTab] = useState<CreateTab>(initialTab);
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    const nextTab = resolveTab(params.get('tab'));
+    setActiveTab(nextTab);
+  }, [location.search]);
+
+  const handleTabChange = (tab: CreateTab) => {
+    setActiveTab(tab);
+    const params = new URLSearchParams(location.search);
+    params.set('tab', tab);
+    navigate({ pathname: location.pathname, search: params.toString() }, { replace: true });
+  };
   const { preferences } = useUserPreferences();
   const preferencesKey = preferences.updatedAt;
 
@@ -31,25 +58,25 @@ const CreatePage: React.FC = () => {
           <div className="flex flex-wrap gap-3">
             <Button
               variant={activeTab === 'clips' ? 'primary' : 'ghost'}
-              onClick={() => setActiveTab('clips')}
+              onClick={() => handleTabChange('clips')}
             >
               Clips
             </Button>
             <Button
               variant={activeTab === 'reframe' ? 'primary' : 'ghost'}
-              onClick={() => setActiveTab('reframe')}
+              onClick={() => handleTabChange('reframe')}
             >
               Reframe
             </Button>
             <Button
               variant={activeTab === 'dubbing' ? 'primary' : 'ghost'}
-              onClick={() => setActiveTab('dubbing')}
+              onClick={() => handleTabChange('dubbing')}
             >
               Dubbing
             </Button>
             <Button
               variant={activeTab === 'settings' ? 'primary' : 'ghost'}
-              onClick={() => setActiveTab('settings')}
+              onClick={() => handleTabChange('settings')}
             >
               Settings
             </Button>

@@ -27,6 +27,79 @@ const typeFilters: Array<{ label: string; value: ProjectType | 'all' }> = [
 
 const pageSizeOptions = [10, 20, 50];
 
+const PROJECTS_FILTER_STORAGE_KEY = 'reap-projects-filters';
+
+interface ProjectsFilterState {
+  status: ProjectStatus | 'all';
+  type: ProjectType | 'all';
+  pageSize: number;
+  showMineOnly: boolean;
+  search: string;
+}
+
+const getDefaultProjectsFilters = (): ProjectsFilterState => ({
+  status: 'all',
+  type: 'all',
+  pageSize: pageSizeOptions[0],
+  showMineOnly: false,
+  search: ''
+});
+
+const projectStatusValues = new Set(statusFilters.map((filter) => filter.value));
+const projectTypeValues = new Set(typeFilters.map((filter) => filter.value));
+
+const isValidStatus = (value: unknown): value is ProjectStatus | 'all' =>
+  typeof value === 'string' && projectStatusValues.has(value as ProjectStatus | 'all');
+
+const isValidType = (value: unknown): value is ProjectType | 'all' =>
+  typeof value === 'string' && projectTypeValues.has(value as ProjectType | 'all');
+
+const isValidPageSize = (value: unknown): value is number =>
+  typeof value === 'number' && pageSizeOptions.includes(value);
+
+const readProjectsFiltersFromSession = (): ProjectsFilterState => {
+  if (typeof window === 'undefined') {
+    return getDefaultProjectsFilters();
+  }
+
+  try {
+    const raw = window.sessionStorage.getItem(PROJECTS_FILTER_STORAGE_KEY);
+    if (!raw) {
+      return getDefaultProjectsFilters();
+    }
+
+    const parsed = JSON.parse(raw) as Partial<ProjectsFilterState> | null;
+    if (!parsed || typeof parsed !== 'object') {
+      return getDefaultProjectsFilters();
+    }
+
+    const defaults = getDefaultProjectsFilters();
+    return {
+      status: isValidStatus(parsed.status) ? parsed.status : defaults.status,
+      type: isValidType(parsed.type) ? parsed.type : defaults.type,
+      pageSize: isValidPageSize(parsed.pageSize) ? parsed.pageSize : defaults.pageSize,
+      showMineOnly:
+        typeof parsed.showMineOnly === 'boolean' ? parsed.showMineOnly : defaults.showMineOnly,
+      search: typeof parsed.search === 'string' ? parsed.search : defaults.search
+    };
+  } catch (error) {
+    console.warn('Failed to restore project filters from sessionStorage.', error);
+    return getDefaultProjectsFilters();
+  }
+};
+
+const persistProjectsFilters = (filters: ProjectsFilterState) => {
+  if (typeof window === 'undefined') {
+    return;
+  }
+
+  try {
+    window.sessionStorage.setItem(PROJECTS_FILTER_STORAGE_KEY, JSON.stringify(filters));
+  } catch (error) {
+    console.warn('Failed to persist project filters to sessionStorage.', error);
+  }
+};
+
 const formatDuration = (seconds: number | null) => {
   if (seconds === null || Number.isNaN(seconds)) {
     return '—';
@@ -99,12 +172,13 @@ const ProjectsPage: React.FC = () => {
   const { success: notifySuccess, error: notifyError } = useNotify();
   const lastErrorRef = useRef<unknown>(null);
 
+  const initialFilters = useMemo(() => readProjectsFiltersFromSession(), []);
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(10);
-  const [status, setStatus] = useState<ProjectStatus | 'all'>('all');
-  const [type, setType] = useState<ProjectType | 'all'>('all');
-  const [search, setSearch] = useState('');
-  const [showMineOnly, setShowMineOnly] = useState(false);
+  const [pageSize, setPageSize] = useState(initialFilters.pageSize);
+  const [status, setStatus] = useState<ProjectStatus | 'all'>(initialFilters.status);
+  const [type, setType] = useState<ProjectType | 'all'>(initialFilters.type);
+  const [search, setSearch] = useState(initialFilters.search);
+  const [showMineOnly, setShowMineOnly] = useState(initialFilters.showMineOnly);
   const [quickSelectId, setQuickSelectId] = useState('');
 
   const projectsQuery = useProjectsQuery({ page, pageSize, status, type, search: search.trim() });
@@ -187,6 +261,10 @@ const ProjectsPage: React.FC = () => {
       lastErrorRef.current = null;
     }
   }, [projectsQuery.isError, projectsQuery.error, notifyError]);
+
+  useEffect(() => {
+    persistProjectsFilters({ status, type, pageSize, showMineOnly, search });
+  }, [status, type, pageSize, showMineOnly, search]);
 
 
   return (

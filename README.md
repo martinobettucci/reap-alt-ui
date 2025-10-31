@@ -28,9 +28,20 @@ reap-ui
 - **API Integration**: Functions for making API calls are located in the `src/api` directory.
 - **Reusable Components**: Common UI components are found in the `src/components` directory.
 - **Custom Hooks**: Custom React hooks for enhanced functionality are in the `src/hooks` directory.
+- **Notification System**: `NotificationProvider` and the `useNotify` hook power toast messaging across the shell.
 - **Page Components**: Different views of the application are organized in the `src/pages` directory.
 - **TypeScript Support**: Type definitions and interfaces are managed in the `src/types` directory.
 - **Utility Functions**: General utility functions are available in the `src/utils` directory.
+
+## Authentication & Configuration
+- Launch the API key modal from any protected view to add, update, or remove your REAP Automation API key.
+- The Presets view surfaces a masked key summary plus a copyable `.env` snippet (`REAP_API_KEY=...`) for local development.
+- Creation defaults (language, caption preset, orientation, etc.) are stored in `localStorage` and can be adjusted under **Create → Settings**.
+
+## Rate Limits & Notifications
+- The dashboard and project detail screens display inline banners when API responses report exhausted rate limits.
+- Toasts surface success, error, and informational messages. Use the notification provider (`src/providers/NotificationProvider.tsx`) to trigger them via the `useNotify` hook.
+- Creation forms lock while a submission is pending to prevent duplicate requests. The UI instructs users to wait out cooldown windows after a 429 response.
 
 ## Getting Started
 1. Clone the repository:
@@ -41,7 +52,7 @@ reap-ui
    ```
    cd reap-ui
    ```
-3. Install dependencies:
+3. Install dependencies (run `npm install` after updating `package.json` for new libraries such as `react-hook-form`, `@hookform/resolvers`, and `zod`):
    ```
    npm install
    ```

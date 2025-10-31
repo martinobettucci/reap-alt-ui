@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useOutletContext } from 'react-router-dom';
 import { Button, FulfillUploadModal, RequestUploadModal, RequireApiKey } from '../components';
 import { useUploadsQuery, useUserUploadsStore, useNotify } from '../hooks';
@@ -19,6 +19,67 @@ const statusOptions: { label: string; value: UploadStatusFilter }[] = [
 ];
 
 const pageSizeOptions = [10, 20, 50];
+
+const UPLOADS_FILTER_STORAGE_KEY = 'reap-uploads-filters';
+
+interface UploadsFilterState {
+  statusFilter: UploadStatusFilter;
+  pageSize: number;
+  showMineOnly: boolean;
+}
+
+const getDefaultUploadsFilters = (): UploadsFilterState => ({
+  statusFilter: 'all',
+  pageSize: pageSizeOptions[0],
+  showMineOnly: false
+});
+
+const isValidStatusFilter = (value: unknown): value is UploadStatusFilter =>
+  value === 'all' || value === 'upload' || value === 'verified' || value === 'rejected';
+
+const isValidPageSize = (value: unknown): value is number =>
+  typeof value === 'number' && pageSizeOptions.includes(value);
+
+const readUploadsFiltersFromSession = (): UploadsFilterState => {
+  if (typeof window === 'undefined') {
+    return getDefaultUploadsFilters();
+  }
+
+  try {
+    const raw = window.sessionStorage.getItem(UPLOADS_FILTER_STORAGE_KEY);
+    if (!raw) {
+      return getDefaultUploadsFilters();
+    }
+
+    const parsed = JSON.parse(raw) as Partial<UploadsFilterState> | null;
+    if (!parsed || typeof parsed !== 'object') {
+      return getDefaultUploadsFilters();
+    }
+
+    const defaults = getDefaultUploadsFilters();
+    return {
+      statusFilter: isValidStatusFilter(parsed.statusFilter) ? parsed.statusFilter : defaults.statusFilter,
+      pageSize: isValidPageSize(parsed.pageSize) ? parsed.pageSize : defaults.pageSize,
+      showMineOnly:
+        typeof parsed.showMineOnly === 'boolean' ? parsed.showMineOnly : defaults.showMineOnly
+    };
+  } catch (error) {
+    console.warn('Failed to restore upload filters from sessionStorage.', error);
+    return getDefaultUploadsFilters();
+  }
+};
+
+const persistUploadsFilters = (filters: UploadsFilterState) => {
+  if (typeof window === 'undefined') {
+    return;
+  }
+
+  try {
+    window.sessionStorage.setItem(UPLOADS_FILTER_STORAGE_KEY, JSON.stringify(filters));
+  } catch (error) {
+    console.warn('Failed to persist upload filters to sessionStorage.', error);
+  }
+};
 
 const formatBytes = (bytes: number | null): string => {
   if (bytes === null || Number.isNaN(bytes)) {
@@ -51,12 +112,17 @@ const statusBadgeClasses: Record<UploadStatus, string> = {
 
 const UploadsPage: React.FC = () => {
   const { openApiModal } = useOutletContext<LayoutOutletContext>();
+  const initialFilters = useMemo(() => readUploadsFiltersFromSession(), []);
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(10);
-  const [statusFilter, setStatusFilter] = useState<UploadStatusFilter>('all');
+  const [pageSize, setPageSize] = useState(initialFilters.pageSize);
+  const [statusFilter, setStatusFilter] = useState<UploadStatusFilter>(initialFilters.statusFilter);
   const [isModalOpen, setModalOpen] = useState(false);
   const [selectedUpload, setSelectedUpload] = useState<UploadRecord | null>(null);
-  const [showMineOnly, setShowMineOnly] = useState(false);
+  const [showMineOnly, setShowMineOnly] = useState(initialFilters.showMineOnly);
+
+  useEffect(() => {
+    persistUploadsFilters({ statusFilter, pageSize, showMineOnly });
+  }, [statusFilter, pageSize, showMineOnly]);
 
   const uploadsQuery = useUploadsQuery({ page, pageSize, statusFilter });
   const userUploadsStore = useUserUploadsStore();

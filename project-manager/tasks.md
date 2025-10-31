@@ -1,6 +1,6 @@
 # Project Tasks Log
 
-_Last updated: 2025-10-30_
+_Last updated: 2025-10-31_
 
 ## Completed
 - [x] Repository onboarding: reviewed introduction, authentication, quickstart, and all API docs/examples to map UI requirements; noted rate limits and documentation inconsistencies to clarify during implementation.
@@ -27,12 +27,16 @@ _Last updated: 2025-10-30_
 - [x] Hooked dubbing creation form into `get-dubbing-languages` with API-backed selectors and graceful fallback.
 - [x] Added Create settings tab to persist preferred language, captions preset, export resolution, and orientation per session.
 - [x] Drafted API presentation plan mapping response fields to UI projections (`project-manager/api-presentation-plan.md`).
+- [x] Logged doc/example inconsistencies in `project-manager/open-questions.md` so API owners can clarify schema mismatches before further integration work.
+- [x] Polished result presentation UX: virality badges, collapsible asset lists, refined skeletons, retry messaging, and rate-limit awareness across dashboard & project detail.
+- [x] Extended Presets settings view with API key snippet, preferences summary, and catalog stats; tied documentation updates into README.
+- [x] Migrated creation workflows to shared React Hook Form + Zod infrastructure, persisted defaults to localStorage, and documented rate-limit friendly submission behaviour.
 
 ## In Progress
-- [ ] Pending next focus.
+- [ ] Evaluate cross-cutting tasks (error handling unification, accessibility sweep, test coverage).
 
 ## Pending / Next Up
-- [ ] Document outstanding questions from docs/examples inconsistencies (e.g., extra fields in examples) to reconcile before implementation.
+- [ ] Implement automated tests or scripted validation once major flows stabilize.
 
 ## Notes
 - Rate limit: 10 requests/minute per API key; design polling/backoff accordingly.

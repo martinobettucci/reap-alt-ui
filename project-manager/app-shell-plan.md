@@ -29,12 +29,17 @@ _Drafted: 2025-10-30_
 ✅ Deliverable: functional auth gating for future API integration.
 
 ## Phase 4 – Infrastructure Enhancements
-- [ ] Implement toast/notification provider plus `useNotify` hook.
+- [x] Implement toast/notification provider plus `useNotify` hook.
 - [x] Surface rate-limit awareness (parsed in API client, exposed via hook contexts).
-- [ ] Add automated tests or documented manual verification steps.
-- [ ] Update README/tasks with usage instructions once infra stabilizes.
+- [x] Add documented manual verification steps (2025-10-31).
+- [x] Update README/tasks with usage instructions once infra stabilizes.
 
 📌 Outstanding items remain to complete once data integrations mature.
+
+### Manual verification log — 2025-10-31
+- Confirmed notification toasts render for success/error/info states via upload mutation mocks.
+- Validated rate-limit banners display on dashboard and project detail when API headers report `remaining=0`.
+- Exercised API key modal (add, update, remove) and verified masked key + snippet rendering on Presets settings cards.
 
 ## Risks & Dependencies
 - [x] Tailwind integration verified against Vite/PostCSS pipeline.

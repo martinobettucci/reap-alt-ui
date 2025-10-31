@@ -10,6 +10,7 @@ import {
   useNotify
 } from '../hooks';
 import { ProjectSummary } from '../types';
+import { getViralityBadge } from '../utils';
 
 interface LayoutOutletContext {
   openApiModal: () => void;
@@ -117,7 +118,12 @@ const DashboardPage: React.FC = () => {
           <Button variant="ghost" onClick={openApiModal}>
             Manage API key
           </Button>
-          {approachingLimit && (
+          {limitExhausted && (
+            <span className="text-xs font-medium text-amber-300">
+              Auto-refresh paused — waiting for rate limit reset.
+            </span>
+          )}
+          {approachingLimit && !limitExhausted && (
             <span className="text-xs text-amber-300">
               Approaching rate limit. Automatic refresh pauses when limits are exhausted.
             </span>
@@ -164,25 +170,36 @@ const DashboardPage: React.FC = () => {
               </p>
             ) : (
               <ul className="mt-4 space-y-3">
-                {dashboardResults.topClips.map((clip) => (
-                  <li
-                    key={clip.id}
-                    className="flex flex-col gap-3 rounded-lg border border-slate-800 bg-slate-900/70 p-4 text-sm text-slate-200"
-                  >
-                    <div className="flex items-start justify-between gap-3">
-                      <div>
-                        <p className="text-sm font-semibold text-slate-100">{clip.title ?? 'Clip'}</p>
-                        <p className="text-xs text-slate-400">{clip.projectTitle}</p>
-                        <p className="mt-1 text-xs text-slate-500">
-                          Updated {new Date(clip.updatedAt * 1000).toLocaleString()}
-                        </p>
+                {dashboardResults.topClips.map((clip) => {
+                  const hasScore =
+                    typeof clip.viralityScore === 'number' && !Number.isNaN(clip.viralityScore);
+                  const viralityBadge = getViralityBadge(clip.viralityScore);
+
+                  return (
+                    <li
+                      key={clip.id}
+                      className="flex flex-col gap-3 rounded-lg border border-slate-800 bg-slate-900/70 p-4 text-sm text-slate-200"
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div>
+                          <p className="text-sm font-semibold text-slate-100">{clip.title ?? 'Clip'}</p>
+                          <p className="text-xs text-slate-400">{clip.projectTitle}</p>
+                          <p className="mt-1 text-xs text-slate-500">
+                            Updated {new Date(clip.updatedAt * 1000).toLocaleString()}
+                          </p>
+                        </div>
+                        {hasScore && (
+                          <span
+                            className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold ${viralityBadge.className}`}
+                            title={`${viralityBadge.description} (score ${clip.viralityScore!.toFixed(1)})`}
+                          >
+                            {viralityBadge.label}
+                            <span className="text-[11px] font-normal text-slate-200/80">
+                              {clip.viralityScore!.toFixed(1)}
+                            </span>
+                          </span>
+                        )}
                       </div>
-                      {clip.viralityScore !== null && (
-                        <span className="inline-flex items-center rounded-full bg-brand-500/15 px-3 py-1 text-xs font-semibold text-brand-200">
-                          Score {clip.viralityScore.toFixed(1)}
-                        </span>
-                      )}
-                    </div>
                     <div className="flex flex-wrap items-center gap-2">
                       <a
                         href={clip.clipUrl}
@@ -200,8 +217,9 @@ const DashboardPage: React.FC = () => {
                         Copy link
                       </button>
                     </div>
-                  </li>
-                ))}
+                    </li>
+                  );
+                })}
               </ul>
             )}
           </div>

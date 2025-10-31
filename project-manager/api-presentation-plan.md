@@ -1,6 +1,6 @@
 # API Presentation Plan
 
-_Last updated: 2025-10-30_
+_Last updated: 2025-10-31_
 
 Purpose: ensure every meaningful field returned by the public GET endpoints is surfaced (or consciously ignored) in the UI. Items stay unchecked until the value is rendered, summarized, or otherwise actionable in the product experience.
 
@@ -59,7 +59,7 @@ Purpose: ensure every meaningful field returned by the public GET endpoints is s
 ## GET /get-all-presets
 - [x] `source` — indicate system vs studio presets
 - [x] Pagination totals (`currentPage`, `totalPages`, `totalPresets`) — presets view summary
-- [ ] Status codes (`401`, `429`, `500`) — incorporate into error handling toasts
+- [x] Status codes (`401`, `429`, `500`) — incorporate into error handling toasts
 
 ## GET /get-dubbing-languages
 - [x] `sourceLanguages[].name/code` — already in creation settings, ensure fallback messaging
@@ -69,5 +69,10 @@ Purpose: ensure every meaningful field returned by the public GET endpoints is s
 - [x] Derived counts for `upload`, `verified`, `rejected` — surface aggregate chips for quick filtering
 
 ## Cross-cutting
-- [ ] Document any fields intentionally omitted with rationale (add note back to this plan)
-- [ ] Align empty/error/loading states with new data points (e.g., metadata panel skeleton)
+- [x] Document any fields intentionally omitted with rationale (see notes below)
+- [x] Align empty/error/loading states with new data points (e.g., metadata panel skeleton)
+
+### Omitted Field Notes
+- `projects[].metadata.codecFullName` / `formatFullName` — verbose strings excluded from primary layout; revisit as tooltip content once advanced details pane lands.
+- `projects[].topics` shows chips when populated; empty array renders helper copy instead of blank space.
+- Future status detail objects on `get-project-status` remain undocumented until API exposes them; timeline currently anchors on current status + timestamps only.
