@@ -1,7 +1,10 @@
 export type PreferredOrientation = 'landscape' | 'portrait' | 'square';
 
 export interface UserPreferences {
-  preferredLanguage: string;
+  preferredClipLanguage: string;
+  preferredClipTranslationLanguage: string;
+  preferredDubbingSourceLanguage: string;
+  preferredDubbingTargetLanguage: string;
   preferredCaptionPreset: string | null;
   preferredExportResolution: number;
   preferredExportOrientation: PreferredOrientation;
@@ -14,7 +17,10 @@ const STORAGE_KEY = 'reap-user-preferences';
 const CHANGE_EVENT = 'reap-user-preferences-change';
 
 const DEFAULT_PREFERENCES: UserPreferences = {
-  preferredLanguage: 'en-US',
+  preferredClipLanguage: 'en',
+  preferredClipTranslationLanguage: 'en',
+  preferredDubbingSourceLanguage: 'en-US',
+  preferredDubbingTargetLanguage: 'es-ES',
   preferredCaptionPreset: null,
   preferredExportResolution: 1080,
   preferredExportOrientation: 'landscape',
@@ -56,16 +62,46 @@ const safeParse = (raw: string | null): UserPreferences => {
   }
 
   try {
-    const parsed = JSON.parse(raw) as Partial<UserPreferences>;
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
     if (!parsed || typeof parsed !== 'object') {
       return defaultPreferences();
     }
 
+    const legacyLanguage =
+      typeof parsed.preferredLanguage === 'string' && parsed.preferredLanguage.trim()
+        ? parsed.preferredLanguage
+        : undefined;
+
+    const parseString = (value: unknown): string | undefined =>
+      typeof value === 'string' && value.trim() ? value : undefined;
+
+    const clipLanguage =
+      parseString(parsed.preferredClipLanguage) ??
+      legacyLanguage ??
+      DEFAULT_PREFERENCES.preferredClipLanguage;
+    const clipTranslationLanguage =
+      parseString(parsed.preferredClipTranslationLanguage) ??
+      legacyLanguage ??
+      DEFAULT_PREFERENCES.preferredClipTranslationLanguage;
+    const dubbingSourceLanguage =
+      parseString(parsed.preferredDubbingSourceLanguage) ??
+      legacyLanguage ??
+      DEFAULT_PREFERENCES.preferredDubbingSourceLanguage;
+    const dubbingTargetLanguage =
+      parseString(parsed.preferredDubbingTargetLanguage) ??
+      DEFAULT_PREFERENCES.preferredDubbingTargetLanguage;
+
+    const maybeOrientation = parsed.preferredExportOrientation;
+    const normalizedOrientation =
+      maybeOrientation === 'portrait' || maybeOrientation === 'square' || maybeOrientation === 'landscape'
+        ? maybeOrientation
+        : DEFAULT_PREFERENCES.preferredExportOrientation;
+
     return {
-      preferredLanguage:
-        typeof parsed.preferredLanguage === 'string' && parsed.preferredLanguage.trim()
-          ? parsed.preferredLanguage
-          : DEFAULT_PREFERENCES.preferredLanguage,
+      preferredClipLanguage: clipLanguage,
+      preferredClipTranslationLanguage: clipTranslationLanguage,
+      preferredDubbingSourceLanguage: dubbingSourceLanguage,
+      preferredDubbingTargetLanguage: dubbingTargetLanguage,
       preferredCaptionPreset:
         typeof parsed.preferredCaptionPreset === 'string' && parsed.preferredCaptionPreset
           ? parsed.preferredCaptionPreset
@@ -75,12 +111,7 @@ const safeParse = (raw: string | null): UserPreferences => {
         !Number.isNaN(parsed.preferredExportResolution)
           ? parsed.preferredExportResolution
           : DEFAULT_PREFERENCES.preferredExportResolution,
-      preferredExportOrientation:
-        parsed.preferredExportOrientation === 'portrait' ||
-        parsed.preferredExportOrientation === 'square' ||
-        parsed.preferredExportOrientation === 'landscape'
-          ? parsed.preferredExportOrientation
-          : DEFAULT_PREFERENCES.preferredExportOrientation,
+      preferredExportOrientation: normalizedOrientation,
       preferredEmojisEnabled:
         typeof parsed.preferredEmojisEnabled === 'boolean'
           ? parsed.preferredEmojisEnabled

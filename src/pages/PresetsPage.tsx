@@ -181,7 +181,20 @@ const PresetsPage: React.FC = () => {
             <h3 className="mt-1 text-base font-semibold text-slate-100">Creation presets</h3>
             <ul className="mt-3 space-y-2 text-sm text-slate-300">
               <li>
-                <span className="font-semibold text-slate-100">Language:</span> {preferences.preferredLanguage || 'en-US'}
+                <span className="font-semibold text-slate-100">Clip language:</span>{' '}
+                {preferences.preferredClipLanguage || 'en'}
+              </li>
+              <li>
+                <span className="font-semibold text-slate-100">Clip translation:</span>{' '}
+                {preferences.preferredClipTranslationLanguage || 'en'}
+              </li>
+              <li>
+                <span className="font-semibold text-slate-100">Dubbing source language:</span>{' '}
+                {preferences.preferredDubbingSourceLanguage || 'en-US'}
+              </li>
+              <li>
+                <span className="font-semibold text-slate-100">Dubbing target language:</span>{' '}
+                {preferences.preferredDubbingTargetLanguage || 'es-ES'}
               </li>
               <li>
                 <span className="font-semibold text-slate-100">Caption preset:</span>{' '}

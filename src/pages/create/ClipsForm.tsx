@@ -9,7 +9,7 @@ import {
   usePresetsQuery,
   usePresetFavorites,
   useVerifiedUploadsOptions,
-  useDubbingLanguagesQuery,
+  useTranslationLanguagesQuery,
   useZodForm
 } from '../../hooks';
 import { UploadRecord } from '../../types';
@@ -48,15 +48,16 @@ const BASE_DEFAULTS: ClipsFormValues = {
   translationLanguage: ''
 };
 
-const buildDefaultValues = (preferences: UserPreferences): ClipsFormValues => ({
-  ...BASE_DEFAULTS,
-  captionsPreset: preferences.preferredCaptionPreset ?? '',
-  exportOrientation: preferences.preferredExportOrientation,
-  exportResolution: preferences.preferredExportResolution,
-  enableEmojies: preferences.preferredEmojisEnabled,
-  enableHighlights: preferences.preferredHighlightsEnabled,
-  language: preferences.preferredLanguage || BASE_DEFAULTS.language
-});
+  const buildDefaultValues = (preferences: UserPreferences): ClipsFormValues => ({
+    ...BASE_DEFAULTS,
+    captionsPreset: preferences.preferredCaptionPreset ?? '',
+    exportOrientation: preferences.preferredExportOrientation,
+    exportResolution: preferences.preferredExportResolution,
+    enableEmojies: preferences.preferredEmojisEnabled,
+    enableHighlights: preferences.preferredHighlightsEnabled,
+    language: preferences.preferredClipLanguage || BASE_DEFAULTS.language,
+    translationLanguage: preferences.preferredClipTranslationLanguage || BASE_DEFAULTS.translationLanguage
+  });
 
 interface ClipsFormProps {
   preferences?: UserPreferences;
@@ -83,27 +84,27 @@ const ClipsForm: React.FC<ClipsFormProps> = ({ preferences }) => {
   const presetsQuery = usePresetsQuery({ page: 1, pageSize: 50 });
   const { isFavorite } = usePresetFavorites();
   const { uploads: uploadOptions } = useVerifiedUploadsOptions(uploadsQuery.uploads);
-  const dubbingLanguagesQuery = useDubbingLanguagesQuery();
+  const translationLanguagesQuery = useTranslationLanguagesQuery();
 
   const languageOptions = useMemo(() => {
-    if (dubbingLanguagesQuery.isError || !dubbingLanguagesQuery.sourceLanguages.length) {
+    if (translationLanguagesQuery.isError || !translationLanguagesQuery.sourceLanguages.length) {
       return [];
     }
-    return dubbingLanguagesQuery.sourceLanguages.map((language) => ({
+    return translationLanguagesQuery.sourceLanguages.map((language) => ({
       value: language.code,
       label: `${language.name} (${language.code})`
     }));
-  }, [dubbingLanguagesQuery.isError, dubbingLanguagesQuery.sourceLanguages]);
+  }, [translationLanguagesQuery.isError, translationLanguagesQuery.sourceLanguages]);
 
   const translationLanguageOptions = useMemo(() => {
-    if (dubbingLanguagesQuery.isError || !dubbingLanguagesQuery.targetLanguages.length) {
+    if (translationLanguagesQuery.isError || !translationLanguagesQuery.targetLanguages.length) {
       return [];
     }
-    return dubbingLanguagesQuery.targetLanguages.map((language) => ({
+    return translationLanguagesQuery.targetLanguages.map((language) => ({
       value: language.code,
       label: `${language.name} (${language.code})`
     }));
-  }, [dubbingLanguagesQuery.isError, dubbingLanguagesQuery.targetLanguages]);
+  }, [translationLanguagesQuery.isError, translationLanguagesQuery.targetLanguages]);
 
   useEffect(() => {
     reset(defaultValues);
@@ -171,15 +172,20 @@ const ClipsForm: React.FC<ClipsFormProps> = ({ preferences }) => {
           values.sourceType === 'upload'
             ? selectedUpload?.fileName ?? values.uploadId ?? 'Clip project'
             : values.sourceUrl?.trim() || 'YouTube project';
-        void upsertUserProject({
+        const claimPromise = upsertUserProject({
           id: projectId,
           title: projectTitle,
           projectType: response.data?.projectType ?? null,
           createdAt: Date.now(),
           savedAt: Date.now()
-        }).catch((storeError) => {
-          console.warn('Failed to persist project metadata locally.', storeError);
         });
+        void claimPromise
+          .then(() => {
+            success('Project claimed', 'This project is now tracked in your browser.');
+          })
+          .catch((storeError) => {
+            console.warn('Failed to persist project metadata locally.', storeError);
+          });
         navigate(`/projects/${projectId}`);
       }
     } catch (mutationError) {

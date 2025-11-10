@@ -37,14 +37,18 @@ interface DubbingFormProps {
 
 const DubbingForm: React.FC<DubbingFormProps> = ({ preferences }) => {
   const resolvedPreferences = preferences ?? getDefaultUserPreferences();
-  const preferredSourceLanguage = resolvedPreferences.preferredLanguage || DEFAULT_FALLBACK_SOURCE_LANGUAGE;
+  const preferredSourceLanguage =
+    resolvedPreferences.preferredDubbingSourceLanguage || DEFAULT_FALLBACK_SOURCE_LANGUAGE;
+  const preferredTargetLanguage =
+    resolvedPreferences.preferredDubbingTargetLanguage || DEFAULT_TARGET_LANGUAGE;
 
   const defaultValues = useMemo<DubbingFormValues>(
     () => ({
       ...BASE_DEFAULTS,
-      sourceLanguage: preferredSourceLanguage
+      sourceLanguage: preferredSourceLanguage,
+      targetLanguage: preferredTargetLanguage
     }),
-    [preferredSourceLanguage]
+    [preferredSourceLanguage, preferredTargetLanguage]
   );
 
   const {
@@ -93,13 +97,13 @@ const DubbingForm: React.FC<DubbingFormProps> = ({ preferences }) => {
     }
 
     const defaultTarget =
-      targetLanguageOptions.find((language) => language.code === DEFAULT_TARGET_LANGUAGE) ??
+      targetLanguageOptions.find((language) => language.code === preferredTargetLanguage) ??
       targetLanguageOptions[0];
 
     if (defaultTarget && !getValues('targetLanguage')) {
       setValue('targetLanguage', defaultTarget.code, { shouldDirty: false });
     }
-  }, [getValues, setValue, targetLanguageOptions, usingDropdowns]);
+  }, [getValues, setValue, targetLanguageOptions, usingDropdowns, preferredTargetLanguage]);
 
   const onSubmit = handleSubmit(async (values) => {
     clearErrors();
@@ -121,15 +125,20 @@ const DubbingForm: React.FC<DubbingFormProps> = ({ preferences }) => {
       const projectId = response.data?.id;
       if (projectId) {
         const projectTitle = selectedUpload.fileName ?? values.uploadId;
-        void upsertUserProject({
+        const claimPromise = upsertUserProject({
           id: projectId,
           title: projectTitle,
           projectType: response.data?.projectType ?? null,
           createdAt: Date.now(),
           savedAt: Date.now()
-        }).catch((storeError) => {
-          console.warn('Failed to persist project metadata locally.', storeError);
         });
+        void claimPromise
+          .then(() => {
+            success('Project claimed', 'This project is now tracked in your browser.');
+          })
+          .catch((storeError) => {
+            console.warn('Failed to persist project metadata locally.', storeError);
+          });
         navigate(`/projects/${projectId}`);
       }
     } catch (mutationError) {

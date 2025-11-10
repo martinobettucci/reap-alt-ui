@@ -4,12 +4,16 @@ import {
   useDubbingLanguagesQuery,
   useNotify,
   usePresetsQuery,
+  useTranslationLanguagesQuery,
   useUserPreferences
 } from '../../hooks';
 import { UserPreferences } from '../../storage/preferencesStore';
 
 interface PreferencesFormState {
-  preferredLanguage: string;
+  preferredClipLanguage: string;
+  preferredClipTranslationLanguage: string;
+  preferredDubbingSourceLanguage: string;
+  preferredDubbingTargetLanguage: string;
   preferredCaptionPreset: string;
   preferredExportResolution: number;
   preferredExportOrientation: UserPreferences['preferredExportOrientation'];
@@ -28,14 +32,17 @@ const orientationOptions: Array<{ value: UserPreferences['preferredExportOrienta
 const toCaptionPresetValue = (value: string | null) => value ?? '';
 
 const PreferencesForm: React.FC = () => {
-  const { preferences, updatePreferences, resetPreferences, defaultPreferences } =
-    useUserPreferences();
+  const { preferences, updatePreferences, resetPreferences } = useUserPreferences();
   const presetsQuery = usePresetsQuery({ page: 1, pageSize: 100 });
   const dubbingLanguagesQuery = useDubbingLanguagesQuery();
+  const translationLanguagesQuery = useTranslationLanguagesQuery();
   const { success, info } = useNotify();
 
   const [formState, setFormState] = useState<PreferencesFormState>(() => ({
-    preferredLanguage: preferences.preferredLanguage,
+    preferredClipLanguage: preferences.preferredClipLanguage,
+    preferredClipTranslationLanguage: preferences.preferredClipTranslationLanguage,
+    preferredDubbingSourceLanguage: preferences.preferredDubbingSourceLanguage,
+    preferredDubbingTargetLanguage: preferences.preferredDubbingTargetLanguage,
     preferredCaptionPreset: toCaptionPresetValue(preferences.preferredCaptionPreset),
     preferredExportResolution: preferences.preferredExportResolution,
     preferredExportOrientation: preferences.preferredExportOrientation,
@@ -45,7 +52,10 @@ const PreferencesForm: React.FC = () => {
 
   useEffect(() => {
     setFormState({
-      preferredLanguage: preferences.preferredLanguage,
+      preferredClipLanguage: preferences.preferredClipLanguage,
+      preferredClipTranslationLanguage: preferences.preferredClipTranslationLanguage,
+      preferredDubbingSourceLanguage: preferences.preferredDubbingSourceLanguage,
+      preferredDubbingTargetLanguage: preferences.preferredDubbingTargetLanguage,
       preferredCaptionPreset: toCaptionPresetValue(preferences.preferredCaptionPreset),
       preferredExportResolution: preferences.preferredExportResolution,
       preferredExportOrientation: preferences.preferredExportOrientation,
@@ -54,7 +64,27 @@ const PreferencesForm: React.FC = () => {
     });
   }, [preferences]);
 
-  const languageOptions = useMemo(() => {
+  const clipLanguageOptions = useMemo(() => {
+    if (translationLanguagesQuery.isError || !translationLanguagesQuery.sourceLanguages.length) {
+      return [];
+    }
+    return translationLanguagesQuery.sourceLanguages.map((language) => ({
+      value: language.code,
+      label: `${language.name} (${language.code})`
+    }));
+  }, [translationLanguagesQuery.isError, translationLanguagesQuery.sourceLanguages]);
+
+  const clipTranslationOptions = useMemo(() => {
+    if (translationLanguagesQuery.isError || !translationLanguagesQuery.targetLanguages.length) {
+      return [];
+    }
+    return translationLanguagesQuery.targetLanguages.map((language) => ({
+      value: language.code,
+      label: `${language.name} (${language.code})`
+    }));
+  }, [translationLanguagesQuery.isError, translationLanguagesQuery.targetLanguages]);
+
+  const dubbingLanguageOptions = useMemo(() => {
     if (dubbingLanguagesQuery.isError || !dubbingLanguagesQuery.sourceLanguages.length) {
       return [];
     }
@@ -63,6 +93,16 @@ const PreferencesForm: React.FC = () => {
       label: `${language.name} (${language.code})`
     }));
   }, [dubbingLanguagesQuery.isError, dubbingLanguagesQuery.sourceLanguages]);
+
+  const dubbingTargetOptions = useMemo(() => {
+    if (dubbingLanguagesQuery.isError || !dubbingLanguagesQuery.targetLanguages.length) {
+      return [];
+    }
+    return dubbingLanguagesQuery.targetLanguages.map((language) => ({
+      value: language.code,
+      label: `${language.name} (${language.code})`
+    }));
+  }, [dubbingLanguagesQuery.isError, dubbingLanguagesQuery.targetLanguages]);
 
   const captionPresetOptions = useMemo(() => {
     return (presetsQuery.data?.data.presets ?? []).map((preset) => ({
@@ -84,7 +124,10 @@ const PreferencesForm: React.FC = () => {
   const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     updatePreferences({
-      preferredLanguage: formState.preferredLanguage,
+      preferredClipLanguage: formState.preferredClipLanguage,
+      preferredClipTranslationLanguage: formState.preferredClipTranslationLanguage,
+      preferredDubbingSourceLanguage: formState.preferredDubbingSourceLanguage,
+      preferredDubbingTargetLanguage: formState.preferredDubbingTargetLanguage,
       preferredCaptionPreset: formState.preferredCaptionPreset
         ? formState.preferredCaptionPreset
         : null,
@@ -101,42 +144,161 @@ const PreferencesForm: React.FC = () => {
     info('Preferences reset', 'Defaults restored for upcoming projects.');
   };
 
-  const usingLanguageDropdown = Boolean(languageOptions.length);
+  const usingClipDropdown = Boolean(clipLanguageOptions.length);
+  const usingClipTranslationDropdown = Boolean(clipTranslationOptions.length);
+  const usingDubbingDropdown = Boolean(dubbingLanguageOptions.length);
+  const usingDubbingTargetDropdown = Boolean(dubbingTargetOptions.length);
 
   return (
     <form className="space-y-6" onSubmit={handleSubmit}>
       <div className="grid gap-4 border border-slate-800 bg-slate-900/60 p-4 md:grid-cols-2">
-        <label className="text-sm text-slate-200">
-          Preferred language
-          {usingLanguageDropdown ? (
-            <select
-              className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:border-brand-500 focus:outline-none"
-              value={formState.preferredLanguage}
-              onChange={(event) => handleChange('preferredLanguage', event.target.value)}
-              disabled={dubbingLanguagesQuery.isLoading && !usingLanguageDropdown}
-            >
-              <option value="">Select language</option>
-              {languageOptions.map((language) => (
-                <option key={language.value} value={language.value}>
-                  {language.label}
-                </option>
-              ))}
-            </select>
-          ) : (
-            <input
-              type="text"
-              className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100"
-              value={formState.preferredLanguage}
-              onChange={(event) => handleChange('preferredLanguage', event.target.value)}
-              placeholder="en-US"
-            />
-          )}
-          {dubbingLanguagesQuery.isError && (
-            <p className="mt-1 text-xs text-amber-300">
-              Unable to load languages automatically. Enter a language code manually.
-            </p>
-          )}
-        </label>
+        <fieldset className="space-y-3 md:col-span-2">
+          <legend className="text-sm font-semibold text-slate-100">
+            Clip language preference
+          </legend>
+          <label className="text-sm text-slate-200">
+            Default clip language
+            {usingClipDropdown ? (
+              <select
+                className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:border-brand-500 focus:outline-none"
+                value={formState.preferredClipLanguage}
+                onChange={(event) => handleChange('preferredClipLanguage', event.target.value)}
+                disabled={translationLanguagesQuery.isLoading && clipLanguageOptions.length === 0}
+              >
+                <option value="">Select language</option>
+                {clipLanguageOptions.map((language) => (
+                  <option key={language.value} value={language.value}>
+                    {language.label}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <input
+                type="text"
+                className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100"
+                value={formState.preferredClipLanguage}
+                onChange={(event) => handleChange('preferredClipLanguage', event.target.value)}
+                placeholder="en"
+              />
+            )}
+            {translationLanguagesQuery.isError && (
+              <p className="mt-1 text-xs text-amber-300">
+                Unable to load clip languages automatically. Enter a language code manually.
+              </p>
+            )}
+          </label>
+          <label className="text-sm text-slate-200">
+            Preferred clip translation language
+            {usingClipTranslationDropdown ? (
+              <select
+                className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:border-brand-500 focus:outline-none"
+                value={formState.preferredClipTranslationLanguage}
+                onChange={(event) =>
+                  handleChange('preferredClipTranslationLanguage', event.target.value)
+                }
+                disabled={translationLanguagesQuery.isLoading && clipTranslationOptions.length === 0}
+              >
+                <option value="">Select translation language</option>
+                {clipTranslationOptions.map((language) => (
+                  <option key={language.value} value={language.value}>
+                    {language.label}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <input
+                type="text"
+                className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100"
+                value={formState.preferredClipTranslationLanguage}
+                onChange={(event) =>
+                  handleChange('preferredClipTranslationLanguage', event.target.value)
+                }
+                placeholder="en"
+              />
+            )}
+            {translationLanguagesQuery.isError && (
+              <p className="mt-1 text-xs text-amber-300">
+                Unable to load translation languages automatically. Enter a language code manually.
+              </p>
+            )}
+          </label>
+        </fieldset>
+
+        <fieldset className="space-y-3 md:col-span-2">
+          <legend className="text-sm font-semibold text-slate-100">
+            Dubbing language preference
+          </legend>
+          <label className="text-sm text-slate-200">
+            Default dubbing source language
+            {usingDubbingDropdown ? (
+              <select
+                className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:border-brand-500 focus:outline-none"
+                value={formState.preferredDubbingSourceLanguage}
+                onChange={(event) =>
+                  handleChange('preferredDubbingSourceLanguage', event.target.value)
+                }
+                disabled={dubbingLanguagesQuery.isLoading && dubbingLanguageOptions.length === 0}
+              >
+                <option value="">Select language</option>
+                {dubbingLanguageOptions.map((language) => (
+                  <option key={language.value} value={language.value}>
+                    {language.label}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <input
+                type="text"
+                className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100"
+                value={formState.preferredDubbingSourceLanguage}
+                onChange={(event) =>
+                  handleChange('preferredDubbingSourceLanguage', event.target.value)
+                }
+                placeholder="en-US"
+              />
+            )}
+            {dubbingLanguagesQuery.isError && (
+              <p className="mt-1 text-xs text-amber-300">
+                Unable to load dubbing languages automatically. Enter a language code manually.
+              </p>
+            )}
+          </label>
+          <label className="text-sm text-slate-200">
+            Preferred dubbing target language
+            {usingDubbingTargetDropdown ? (
+              <select
+                className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:border-brand-500 focus:outline-none"
+                value={formState.preferredDubbingTargetLanguage}
+                onChange={(event) =>
+                  handleChange('preferredDubbingTargetLanguage', event.target.value)
+                }
+                disabled={dubbingLanguagesQuery.isLoading && dubbingTargetOptions.length === 0}
+              >
+                <option value="">Select target language</option>
+                {dubbingTargetOptions.map((language) => (
+                  <option key={language.value} value={language.value}>
+                    {language.label}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <input
+                type="text"
+                className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100"
+                value={formState.preferredDubbingTargetLanguage}
+                onChange={(event) =>
+                  handleChange('preferredDubbingTargetLanguage', event.target.value)
+                }
+                placeholder="es-ES"
+              />
+            )}
+            {dubbingLanguagesQuery.isError && (
+              <p className="mt-1 text-xs text-amber-300">
+                Unable to load dubbing target languages automatically. Enter a language code manually.
+              </p>
+            )}
+          </label>
+        </fieldset>
 
         <label className="text-sm text-slate-200">
           Preferred caption preset

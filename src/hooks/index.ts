@@ -8,6 +8,7 @@ export {
   getProjectStatusBadge
 } from './queries/projects';
 export { useDashboardResults } from './queries/dashboard';
+export { useTranslationLanguagesQuery } from './queries/translation';
 export { useDubbingLanguagesQuery } from './queries/dubbing';
 export { usePresetsQuery, usePresetFavorites, filterPresets } from './queries/presets';
 export {
